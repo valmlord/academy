@@ -17,10 +17,9 @@ and `/table`, ui.shadcn.com/docs/theming and ui.shadcn.com/docs/dark-mode/next, 
 `menu`, `moon`, `arrow-right` and `x` from the same `lucide-react` 1.65.0 (`dist/esm/icons/<name>.mjs`). Validator:
 `python3 -I scripts/design_tokens.py check design`.
 
-#525 asked for a light, airy, calm look: light by default, a readable step column of about 700px, generous
-spacing, one accent (`primary`) for primary actions and progress only, and a clear hierarchy. No token value
-changed for it (the #525 research found every contrast already in place); what changed is layout, spacing and
-where the accent is used.
+#525 asked for a light, airy, calm look: light by default, generous spacing, one accent (`primary`) and a clear
+hierarchy. #764 keeps it and takes the page structure from `design/flows/reference-structure.md`: a step column of
+800px, a narrow rail at the window's edge, an edge-to-edge practice. No token value changed for either.
 
 ## Token decisions
 
@@ -35,7 +34,7 @@ without comment; every changed or added value is here, with the reason.
 | `primary` | light | `oklch(0.205 0 0)` | `oklch(0.5 0.19 272)` | #517 stakeholder review: the neutral theme left the exam screens with no focal point. One calm indigo accent carries the selected option card, the progress fill, the answered navigator squares, the default Button and Badge. Hue 272, not `info`'s 255 / 240, so the accent does not read as the running status. `primary-foreground` on it 6.060:1; as a control state on `background` 6.325:1 (radio, checkbox, 3:1 needed) |
 | `primary` | dark | `oklch(0.922 0 0)` | `oklch(0.7 0.13 272)` | the same hue, light enough to sit on the dark surfaces: 7.247:1 on `background`, 6.562:1 on `card`, 5.539:1 on `muted`. shadcn's blue `oklch(0.488 0.243 264.376)` measures 2.898:1 on dark `background`, below 3:1 for a checked control |
 | `primary-foreground` | dark | `oklch(0.205 0 0)` | `oklch(0.145 0 0)` | dark text on the light accent (7.247:1); white on it is 2.582:1. Light keeps the default `oklch(0.985 0 0)` |
-| `sidebar-primary` (+ `-foreground`) | both | light `oklch(0.205 0 0)`, dark `oklch(0.488 0.243 264.376)` / `oklch(0.985 0 0)` | light `oklch(0.5 0.19 272)` / `oklch(0.985 0 0)`, dark `oklch(0.7 0.13 272)` / `oklch(0.145 0 0)` (`tokens.css:40-41`, `:102-103`): `primary` and `primary-foreground` | one product accent. From #525 the frame pages draw a sidebar (`.sidebar`, coloured by `sidebar`, `sidebar-foreground`, `sidebar-accent`, `sidebar-border`); it draws nothing in `sidebar-primary`, because the accent marks primary actions and progress only and the current item is marked without colour ("Frame and step layout"). The tokens stay in step for parity |
+| `sidebar-primary` (+ `-foreground`) | both | light `oklch(0.205 0 0)`, dark `oklch(0.488 0.243 264.376)` / `oklch(0.985 0 0)` | light `oklch(0.5 0.19 272)` / `oklch(0.985 0 0)`, dark `oklch(0.7 0.13 272)` / `oklch(0.145 0 0)` (`tokens.css:40-41`, `:102-103`): `primary` and `primary-foreground` | one product accent, kept in step for parity. The sidebar of the frame pages (`.sidebar`) has no surface and no side border: `foreground` text, `accent` under a hovered or current row, `primary` on its title icon. Of the `sidebar*` tokens `proto.css` uses only `sidebar`, the surface of the practice tree and tool strip |
 | `ring` | light | `oklch(0.708 0 0)` | `oklch(0.556 0 0)` | the default measures 2.584:1 on white, below 3:1 |
 | `ring` | dark | `oklch(0.556 0 0)` | `oklch(0.708 0 0)` | the default measures 4.175:1 on `background` but is drawn on `card`, `popover` and `terminal` too; 0.708 keeps every surface above 6:1. The ring stays neutral after the #517 accent: a selected option card already has a `primary` edge, and an indigo ring outside it would read as a second selection |
 | `sidebar-ring` | light | `oklch(0.708 0 0)` | `oklch(0.556 0 0)` | same as `ring`; the validator checks it on `sidebar` |
@@ -79,7 +78,7 @@ Sizes are Tailwind's, so every value is a class in the app.
 
 | Step | Size / line height | Used for |
 |------|--------------------|----------|
-| `text-xs` | 0.75rem / 1rem | badges, key hint, R1 reason in a menu item, gallery notes |
+| `text-xs` | 0.75rem / 1rem | badges, key hint, R1 reason in a menu item and in the rail, the notes of rail rows |
 | `text-sm` | 0.875rem / 1.25rem | controls, labels, status bars, check rows, alerts, breadcrumbs, tables, code; the h4 of a mentor block (weight 600); the question eyebrow h3 in a `.question-card` (500, `muted-foreground`), navigator numbers, the quiz clock (#517) |
 | `text-base` | 1rem / 1.5rem | body text, inputs (16px avoids iOS zoom on focus) |
 | `text-lg` | 1.125rem / 1.75rem | card, dialog and Sheet titles; empty-state titles; h3 on pages; h4 in prose; the question prompt in a `.question-card` (#517); the "Задание" trigger of `.task-block` (#525) |
@@ -134,35 +133,30 @@ lesson with no environment) are retired in #525: the navigator stacks under the 
 (A525-6), the right column of a step page is the step rail, and no step page has a lesson pane without an
 environment. Their place is taken by `--step-column-max` below.
 
-Frame and step pages (#525; "Frame and step layout" below). Widths are custom properties in `proto.css`
+Frame and step pages ("Frame, steps and workspace" below). Widths are custom properties in `proto.css`
 `:root`; the breakpoints are named constants, because a custom property cannot be read in a media query: each
 media query that uses one carries its name in a comment, and the app uses the Tailwind breakpoint of the same
 value.
 
 | Name | Value | What it sets |
 |------|-------|--------------|
-| `--sidebar-width` | 16rem | the sidebar column of frame pages (shadcn Sidebar's `SIDEBAR_WIDTH`) |
-| `--rail-width` | 18rem | the step rail ("Далее" at full width, lesson titles of about 30 characters on one line) |
-| `--step-column-max` | 44rem (704px) | the readable step column: theory text, the quiz, the "Задание" block; the 70ch prose measure fits inside it |
-| `SIDEBAR_BREAKPOINT` | 64rem (1024px), Tailwind `lg` | from here the sidebar shows; below it "Меню" in the header opens the "Меню" Sheet. The same value as the two-pane breakpoint (A8) |
-| `RAIL_BREAKPOINT` | 80rem (1280px), Tailwind `xl` | from here the rail shows beside the step column; below it "Далее" and "Уроки модуля" sit in the step header. On the practice step it folds before the two panes lose their minimum widths: at 1280px the rail leaves 960px for two `--pane-min` (20rem) panes and the handle |
+| `--sidebar-width` | 17rem | the sidebar column of frame pages: shadcn's 16rem list plus the 1rem page gutter at its left |
+| `--rail-width` | 12.25rem (196px, Tailwind `w-49`) | the step rail, `space-2` from the window's right edge |
+| `--step-column-max` | 50rem (800px) | the column of theory and quiz, centred in what the rail leaves |
+| `--strip-width` | 2.375rem (38px) | the practice tool strip |
+| `--tree-share`, `--env-share` | 19%, 35% | the practice tree's share of the width, the bottom panel's share of the height; the splitters set them |
+| `SIDEBAR_BREAKPOINT` | 64rem (1024px), Tailwind `lg` | from here the header links, the sidebar and the practice regions show; below it "Меню" and its Sheet, and practice stacks |
+| `RAIL_BREAKPOINT` | 80rem (1280px), Tailwind `xl` | from here the rail shows; below it its controls stand at the top of `main` |
 
-Frame spacing: from 64rem the frame page content pads `space-10` at the top and sides and `space-16` at the
-bottom (below 64rem `.page` keeps `space-6` / `space-4`); the sidebar list
-`space-6` by `space-3`; nav rows `space-2` by `space-3`, `space-0-5` apart, at least `--control-height` tall;
-a nested list indents `space-5` plus `space-2` behind a 1px rule. Step spacing: `.step-layout` pads
-`space-6` / `space-4` on a phone and `space-10` / `space-8` from 48rem (`space-16` at the bottom), column and
-rail `space-12` apart; the step header's items `space-3` apart and `space-8` above the content; rail sections
-`space-6` apart, each after a 1px rule; table cells `space-4` by `space-3`.
+Frame spacing: from 64rem the frame page content pads `space-10` at the top, `space-8` at the sides and `space-16` at
+the bottom (below 64rem `.page` keeps `space-6` / `space-4`); nav rows `space-2` by `space-3`, `space-0-5` apart, at
+least `--control-height` tall, in the sidebar `space-10`. Step spacing: the column starts `space-6` under the header,
+the rail `space-4` (practice `space-1`); rail parts `space-4` apart; table cells `space-4` by `space-3`. The small icon
+Button is shadcn's `icon-sm` (`--control-height-sm` square). `--topbar-height` is 3.25rem.
 
 Links: underline offset `--underline-offset` (0.2em, so it scales with the text and clears descenders),
 hover thickens the underline to `--underline-hover-width` (2px, the stroke width above); both in
-`proto.css`, used by `a` and the link Button. Heading link `.heading-link`: on an `h2` whose whole
-text is one `a` (the dashboard course block heading, `ia.md` "Rules (#218)" row "course
-block"). The heading keeps its level, size and weight; the link inherits them and the heading's colour,
-keeps the underline and hover of every `a`, and is an `inline-block` with `max-width: 100%`, so a long name
-wraps inside it and the target is the whole box, at least one heading line tall. Focus: the global ring ("Focus ring"), outside
-the link. Page column `--column-max` (48rem, Tailwind `max-w-3xl`).
+`proto.css`, used by `a` and the link Button. Page column `--column-max` (48rem, Tailwind `max-w-3xl`).
 
 ## Radius
 
@@ -171,7 +165,7 @@ the link. Page column `--column-max` (48rem, Tailwind `max-w-3xl`).
 icon, the navigator legend swatches), md 0.8x (buttons, inputs, badges, tabs, code blocks, Toggle, navigator
 squares, nav rows `.nav-link`), lg 1x (alerts, dialogs, tab lists, check list, option cards and review options, the ToggleGroup
 track), xl 1.4x (cards, `.question-card`, `.quiz-nav`, `.task-block`), full (`--radius-full: calc(infinity * 1px)`,
-Tailwind's `rounded-full`; the Progress track (the thin quiz bar too), status icons (the `partial` half fill too), the radio and its review indicator, the radio
+Tailwind's `rounded-full`; the Progress track, status icons (the `partial` half fill too), the radio and its review indicator, the radio
 dot, the "Ваш ответ" dot, the top of the lock shackle, the quiz clock pill, the flag badge and the score
 pass-mark). The Sheet has square corners (it meets the window edges, as shadcn's). 2xl-4xl exist for parity and are unused in v1. `--radius-full` lives only in `proto.css`:
 `rounded-full` is a Tailwind utility, not a theme token. One value is not a step: the corners of a code
@@ -223,14 +217,12 @@ navigator square draws it at a 6px offset (`calc(var(--focus-offset) * 3)`), out
 2px `foreground` ring at 2px, so on the current square both show; it lies on `card`: 4.742:1 / 6.939:1. "К отправке"
 in the grid takes the same 6px offset, since it draws the same current ring in the summary view.
 
-Nav rows (#525: sidebar, both Sheets, rail): the global ring outside the row, on `sidebar` (4.543:1 / 6.939:1,
-"Contrast runs") or `background` (validator). The current row (`aria-current="page"`) is not a focus look: it
-is weight 600, the `accent` (`sidebar-accent` in the sidebar) surface and a 2px inset bar in `foreground`
-(`sidebar-foreground`) at its start edge, 18.160:1 / 14.499:1 on the surface; the surface alone, 1.090:1, is
-never the only cue. The rail and the sidebar list scroll by themselves when taller than the window, so both keep
-`space-1` or more of padding inside their scrollport, and the 4px of ring and offset of an edge row is not cut.
-A Sheet's first link takes focus on open (the "Focus after a step change" rule does not apply to it: the Sheet
-is a dialog, "The two Sheets").
+Nav rows (sidebar, the "Меню" Sheet, "Содержание урока"): the global ring outside the row. The current row
+(`aria-current="page"`) is not a focus look: it is weight 600, the `accent` surface and a 2px inset bar in
+`foreground`, 18.160:1 / 14.499:1; the surface alone, 1.090:1, is never the only cue. The rail and the sidebar scroll
+by themselves when taller than the window, so both keep `space-1` or more of padding for the ring of an edge row.
+Practice (#764): scrolling panels, the terminal, the editor, tree rows and strip tabs draw the ring inset, a splitter
+draws it on its grip, a dashboard card draws its link's ring on the card.
 
 Selected tab: shadcn's default pill (`background` on the `muted` tab list, `shadow-sm`), with a 1px
 `muted-foreground` border around the whole pill. The surface alone measures 1.090:1 (light) and 1.308:1
@@ -294,43 +286,48 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 
 | shadcn component | Prototype class | Used on | Variants in v1 |
 |------------------|-----------------|---------|----------------|
-| Button | `.button` | all | default, secondary, outline, ghost, link, destructive; sizes default, sm, icon; `aria-disabled` + `.disabled-reason` (R1), cursor `not-allowed`; busy: `aria-busy` plus `aria-disabled` with Spinner, the busy label is the reason (R1), cursor `progress` |
-| Card | `.card`, `.card-header`, `.card-title`, `.card-description`, `.card-footer` | sign-in, dashboard (the "Следующий урок" Card, #525), sign-up, reset-password, account (from #525 the sections "Профиль", "Пароль", "Выход и удаление") | one |
+| Button | `.button` | all | default, secondary, outline, ghost, link, destructive; sizes default, sm, icon, icon-sm (#764: header, dialogs); `data-verdict="right"` / `"wrong"` (#764, the checked quiz answer: `success` / `destructive` fill); `aria-disabled` + `.disabled-reason` (R1), cursor `not-allowed`; busy: `aria-busy` plus `aria-disabled` with Spinner, the busy label is the reason (R1), cursor `progress` |
+| Card | `.card`, `.card-header`, `.card-title`, `.card-description`, `.card-footer` | sign-in, sign-up, reset-password, account (from #525 the sections "Профиль", "Пароль", "Выход и удаление") | one |
 | Field, Label, Input | `.field`, `.label`, `.input`, `.field-description`, `.field-error` | sign-in, sign-up, reset-password, account; lesson, Квиз (`.field-description` and `.field-error` in the question block; `.field-description` also for the quiz rules note in `.quiz-intro`) | default, `aria-invalid="true"` |
-| RadioGroup | `.choice-group` (`role="radiogroup"`), `label.choice`, `input.radio`, `.choice-text` | lesson, Квиз (from #36; option cards from #517) | option card: unchecked, hover, checked (`:has(:checked)`), focused (ring on the card), locked (`aria-disabled="true"` on the group and every option: no hover, cursor `not-allowed`). Not in `apps/web` yet |
-| Checkbox | `.choice-group` (`role="group"`), `label.choice`, `input.checkbox`, `.choice-text` | lesson, Квиз (from #36) | as RadioGroup. Not in `apps/web` yet (only the menu's `DropdownMenuCheckboxItem`, `ui/dropdown-menu.tsx:76`, a menu item, not a form control) |
-| Alert | `.alert`, `.alert-title`, `.alert-description`, `.alert-actions`, `.alert-links` | all | default, destructive, warning (custom: border in `warning`, words in `foreground`; for the prerequisite alert F6.2 and the API key note). A message that takes focus instead of a live region (sign-in, R2; the quiz result block, error summary and send error) is `<div class="alert" role="group" tabindex="-1" aria-labelledby="<title id>" [aria-describedby="<description ids>"]>`: a name on a `div` without a role is not exposed. A load error whose failed retry focuses its title (`ia.md` R2 page-level retry table: the dashboard course error, the lesson text load error, the quiz load error) keeps the plain Alert (no role, no tabindex on the Alert) and makes its title a heading, `h1`-`h3` by its place, with `class="alert-title text-sm"` and `tabindex="-1"`, as the catalog course error. Every part after the leading icon sits in the text column, however many `p.alert-description` lines follow (the app's `col-start-2`, `ui/alert.tsx:47`, `:58`). `.alert-links`: a `ul role="list"` of links after the title (the quiz error summary), each link at least `--hit-min` tall; a link Button entry (`li > .button[data-variant="link"]`, the pre-send error summary) wraps (`white-space: normal`, start-aligned) instead of widening the Alert, and a list of such entries flows into rows (`space-1` by `space-4`, as `.quiz-summary-list`) |
+| RadioGroup | `.choice-group` (`role="radiogroup"`), `label.choice`, `input.radio`, `.choice-text` | lesson, Квиз (from #36; option cards from #517) | option card: unchecked, hover, checked (`:has(:checked)`), focused (ring on the card), locked (`aria-disabled="true"` on the group and every option: no hover, cursor `not-allowed`). Plain rows (#764, ordinary quiz): `.choice-group[data-variant="plain"]`, 24px rows 26px apart, no card; a checked option takes `data-verdict` on the label, an icon and hidden words. App: `ui/radio-group.tsx` (option cards) |
+| Checkbox | `.choice-group` (`role="group"`), `label.choice`, `input.checkbox`, `.choice-text` | lesson, Квиз (from #36) | as RadioGroup. App: `ui/checkbox.tsx` |
+| Alert | `.alert`, `.alert-title`, `.alert-description`, `.alert-actions`, `.alert-links` | all | default, destructive, warning (custom: border in `warning`, words in `foreground`; for the prerequisite alert F6.2 and the "server did not answer" messages of sign-in and account; the API key note is an `.env-status-note`). A message that takes focus instead of a live region (sign-in and account, R2; in exam mode the quiz result block, error summary and send error; the result of an ordinary quiz is `.quiz-result`, not an Alert) is `<div class="alert" role="group" tabindex="-1" aria-labelledby="<title id>" [aria-describedby="<description ids>"]>`: a name on a `div` without a role is not exposed. A load error whose failed retry focuses its title (`ia.md` R2 page-level retry table: the dashboard course error, the lesson text load error, the quiz load error) keeps the plain Alert (no role, no tabindex on the Alert) and makes its title a heading, `h1`-`h3` by its place, with `class="alert-title text-sm"` and `tabindex="-1"`, as the catalog course error. Every part after the leading icon sits in the text column, however many `p.alert-description` lines follow (the app's `col-start-2`, `ui/alert.tsx:47`, `:58`). `.alert-links`: a `ul role="list"` after the title, each entry at least `--hit-min` tall. The quiz error summary (exam mode, in the pre-send summary) uses link Buttons (`li > .button[data-variant="link"]`), because the question they open is rendered only after the press; such an entry wraps (`white-space: normal`, start-aligned) instead of widening the Alert, and a list of such entries flows into rows (`space-1` by `space-4`, as `.quiz-summary-list`) |
 | DropdownMenu | `.dropdown`, `.dropdown-menu`, `.dropdown-item`, `.dropdown-item-reason`, `.dropdown-check`, `.dropdown-label`, `.dropdown-separator` | top bar, lesson | item (`button`), link item (`a.dropdown-item`, for an item that navigates: "Выйти"; no underline), checkbox item, `aria-disabled` item with a reason line (`.dropdown-item-reason` is `aria-hidden="true"` with an `id`, tied to the item by `aria-describedby` only, so the name is the label alone). The user menu is named by its trigger (`aria-labelledby="<trigger id>"`, the email), never by an `aria-label`. A menu owns only items, groups and separators, so a `.dropdown-label` is `role="presentation"` with an `id` and names a `<div role="group" aria-labelledby="<label id>">` wrapping the label, the separator and the items it heads |
-| Breadcrumb | `.breadcrumb` (`nav > ol > li`) | lesson; from #525 lesson-theory, lesson-quiz, lesson-practice (in `.step-header`) | links plus `aria-current="page"` on the lesson page's last crumb; from #525 every crumb a link: the lesson crumb opens the bare lesson URL and has no `aria-current` (A525-16, D9) |
-| Tabs | `.tabs`, `.tabs-list`, `.tabs-trigger`, `.tabs-content` | lesson; from #525 lesson-practice (the left pane "Задание" and "Проверки" only; the environment tabs; the one-pane switch) | default pill: environment, one-pane switch (`.pane-switch`); line (`.tabs-list[data-variant="line"]`, shadcn `TabsList variant="line"`, #517): the left pane's "Разделы урока" |
-| Toggle | `button.toggle` (`aria-pressed`), `data-variant="outline"` | lesson, Квиз (from #517); from #525 every page with the header ("Тёмное оформление"), lesson-quiz exam mode (the flag) | outline, off and pressed; the flag toggle "Отметить вопрос" with `svg.icon.icon-flag`. Header toggle (#525): default variant (no border at rest), `data-theme-toggle`, `aria-pressed`, the lucide `moon` icon and `span.topbar-label` "Тёмное оформление" (visually hidden below 48rem); pressed draws the `input` edge around the `muted` fill instead of the `primary` edge, because it is pressed on every dark page ("Header rules"). Not in `apps/web` yet |
-| ToggleGroup | `.toggle-group` (`role="group"`, `aria-label`) holding `button.toggle` items (`role="radio"`, `aria-checked`, roving `tabindex`) | lesson, Квиз review (from #517) | single, spacing 0, on a `muted` track: the review switch "Показать". Not in `apps/web` yet |
-| Badge | `.badge` | dashboard, catalog, lesson; from #525 dashboard and catalog only: "Следующий урок" (the default variant, in a lesson line's `.item-actions`); the lesson type badge, the lesson status badges and "Доступен" leave every page (A525-15, A525-16) | default, secondary, outline (+ `data-tone="muted"` or `"destructive"`), success, warning, info, muted (custom fills: one per status token). Check-status badges are deferred: no v1 page draws them (v1 check rows show the status icon and the word, F13.3); they serve no designed page (the dashboard's recent attempts, F18.3, show a `.status-icon` and the attempt summary text) |
-| Progress | `.progress`, `.progress-indicator` (`--progress-value`); `.progress[data-size="thin"]` (#525) | dashboard, my-courses, catalog, lesson-theory, lesson-quiz, lesson-practice (#525); lesson, Квиз (from #517: the quiz progress line, the score bar, domain bars). Not account: from #525 its "Мои курсы" section, the only Progress there, goes (A525-13) | one; track bordered in `input`; in `.score-bar` `space-3` tall with a pass-mark, `data-outcome="passed"` filling it `success`, any other outcome `muted-foreground`; in `.domain-bar` `space-1-5` tall, `primary`, or `warning` with `data-tone="warning"` on the row; in `.module-line` `space-1-5` tall; `data-size="thin"`: `space-1` tall, no border, `muted` track (the ordinary quiz bar). Semantics: `aria-hidden="true"` wherever a visible line says every number (the quiz bars: strip, score, domain, the ordinary-mode thin bar). From #525, as the dashboard ships them (`frame-and-steps.md` "Module and course lines", E5): every course bar is `role="progressbar"`, `aria-labelledby` its course line, `aria-valuemin="0"`, `aria-valuemax` M, `aria-valuenow` N, `aria-valuetext` "N из M"; every module bar, the rail's and its Sheet's included, is `aria-hidden="true"`, because its module line says "N из M уроков" |
-| Item | `.item-group`, `.item`, `.item-content`, `.item-title`, `.item-description`, `.item-actions`, `.item-note`; `.item.lesson-line` (#525) | catalog, dashboard, lesson; from #525 the dashboard program and the course page lesson lines (`.lesson-line`). Not account: from #525 its "Мои курсы" section, the only Item there, goes (A525-13). Not the rail: its rows are `.nav-link` (below) | link row, static row; Item content in the attempt row ("Attempt row" below); `.item-note`: a note under a row (the prerequisite note F6.1), a `p` after the `.item` in the same `li`, so its links are not nested in the row link; lesson line: a grid of the status icon, the title block (title, "около N мин") and `.item-actions` ("Следующий урок", the status label), the actions under the title below 30rem |
-| Collapsible | `[data-collapsible]` trigger, `.collapsible-trigger` chevron | lesson; from #525 catalog ("Чему научитесь" per module, closed), lesson-theory ("Чему научитесь" in the step header, closed), lesson-quiz (the "Задание" block, open on load), lesson-practice (the check and attempt rows and "Подробности", as on lesson) | outcomes, check row, attempt row, "Подробности" (environment status bar and check row panel: a ghost sm `.collapsible-trigger` controlling one `pre.error-details`); the closed disclosure under a heading (#525: a ghost sm `.collapsible-trigger` inside the `h2`/`h3`, its text on the column edge); built as a Button with the list `hidden`, not the Radix Collapsible (Radix drops `aria-controls` and the content while closed) |
-| Resizable | `.lesson-layout`, `.resizable-handle` | lesson; from #525 lesson-practice (the working surface, "Frame and step layout") | horizontal, presets 50 / 35 / 65 |
+| Breadcrumb | `.breadcrumb` (`nav > ol > li`) | lesson only; from #764 no step page has one | links plus `aria-current="page"` on the lesson page's last crumb |
+| Tabs | `.tabs`, `.tabs-list`, `.tabs-trigger`, `.tabs-content` | lesson; lesson-practice (#764) | default pill: environment, one-pane switch (`.pane-switch`); line (`.tabs-list[data-variant="line"]`, shadcn `TabsList variant="line"`, #517): the left pane's "Разделы урока"; strip (#764, `data-variant="strip"`): flush on the panel, 1px between tabs, a 2px `primary` line at the top of the selected one; a file tab is `.file-tab` holding the tab and `.file-tab-close` |
+| Toggle | `button.toggle` (`aria-pressed`), `data-variant="outline"` | lesson, Квиз (from #517); from #525 every page with the header ("Тёмное оформление"), lesson-quiz exam mode (the flag) | outline, off and pressed; the flag toggle "Отметить вопрос" with `svg.icon.icon-flag`. Header toggle (#764): outline, `icon-sm`, `data-theme-toggle`, `aria-pressed`, the lucide `moon` icon, `aria-label` "Тёмное оформление"; pressed draws the `input` edge around the `muted` fill instead of the `primary` edge, because it is pressed on every dark page ("Header rules"). App: `ui/toggle.tsx` |
+| ToggleGroup | `.toggle-group` (`role="group"`, `aria-label`) holding `button.toggle` items (`role="radio"`, `aria-checked`, roving `tabindex`) | lesson, Квиз review (from #517); lesson-quiz, the review (both modes) | single, spacing 0, on a `muted` track: the review switch "Показать". App: `ui/toggle-group.tsx` |
+| Badge | `.badge` | lesson | default, secondary, outline (+ `data-tone="muted"` or `"destructive"`), success, warning, info, muted (custom fills: one per status token). Check-status badges are deferred: no v1 page draws them (v1 check rows show the status icon and the word, F13.3); they serve no designed page (the dashboard's recent attempts, F18.3, show a `.status-icon` and the attempt summary text) |
+| Progress | `.progress`, `.progress-indicator` (`--progress-value`) | dashboard, my-courses, catalog, lesson-theory, lesson-quiz, lesson-practice (#525); lesson, Квиз (from #517: the quiz progress line, the score bar, domain bars). Not account: from #525 its "Мои курсы" section, the only Progress there, goes (A525-13) | one; track bordered in `input`; in `.score-bar` `space-3` tall with a pass-mark, `data-outcome="passed"` filling it `success`, any other outcome `muted-foreground`; in `.domain-bar` `space-1-5` tall, `primary`, or `warning` with `data-tone="warning"` on the row; in `.rail-progress` `space-1-5` tall. Semantics: `aria-hidden="true"` wherever a visible line says every number (the quiz bars). From #525, as the dashboard ships them (`frame-and-steps.md` "Module and course lines", E5): every course bar is `role="progressbar"`, `aria-labelledby` its course line, `aria-valuemin="0"`, `aria-valuemax` M, `aria-valuenow` N, `aria-valuetext` "N из M"; the rail bar is labelled by its line "Завершено N / M"; the dashboard bars by `aria-label` "Прогресс курса" and "Прогресс проекта" |
+| Item | `.item-group`, `.item`, `.item-content`, `.item-title`, `.item-description` | dashboard ("Замечания ментора"); Item content alone in the attempt rows of lesson and lesson-practice ("Attempt row" below) | link row |
+| Collapsible | `[data-collapsible]` trigger, `.collapsible-trigger` chevron | lesson; from #764 dashboard and catalog ("Программа обучения", `.program-trigger`), lesson-theory ("Содержание урока", a `.rail-row`), lesson-quiz (the "Задание" block, open on load), lesson-practice (the check and attempt rows and "Подробности", as on lesson) | outcomes, check row, attempt row, "Подробности" (environment status bar and check row panel: a ghost sm `.collapsible-trigger` controlling one `pre.error-details`); the closed disclosure under a heading (#525: a ghost sm `.collapsible-trigger` inside the `h2`/`h3`, its text on the column edge); built as a Button with the list `hidden`, not the Radix Collapsible (Radix drops `aria-controls` and the content while closed) |
+| Resizable | `.lesson-layout`, `.resizable-handle` (lesson); `.workspace`, `.workspace-split[data-split="files"\|"env"]`, `.workspace-split-grip` (#764) | lesson, lesson-practice | lesson: horizontal, presets 50 / 35 / 65. Practice: a horizontal group holding a vertical one (`orientation="vertical"`), 1px line, a grip in a 24 by 48px target |
 | ScrollArea | `.scroll-area` | lesson | native overflow; scrollbar: "Dark-mode rules", "Scrollbars" |
-| AlertDialog | `dialog.alert-dialog`, `.alert-dialog-title`, `.alert-dialog-description`, `.alert-dialog-list`, `.alert-dialog-footer` | lesson, account | reset (F11.3: destructive action "Сбросить"); budget confirmation (F13.1, from #37 / #39: default action "Запустить", the checks in a `.alert-dialog-list` after the description); delete account (F29.2, from #223): destructive action "Удалить", a password Field between the description and the footer, inside one form |
-| Spinner | `.spinner` | lesson, sign-in, sign-up, reset-password, account | one |
-| Kbd | `.kbd` | lesson | one |
-| Tooltip | `.tooltip-anchor`, `.tooltip` (`data-side`) | lesson | top, right, left; the anchor may itself be the trigger (split handle) |
-| Skeleton | `.skeleton`; `.quiz-skeleton`, `.quiz-skeleton-strip`, `.quiz-skeleton-lines`, `.skeleton[data-shape]` (#517) | dashboard, lesson | one; the exam screen loading composition (strip and one question card, "Exam screen" below) |
-| Empty | `.empty`, `.empty-title`, `.empty-description` | dashboard, catalog; from #525 lesson-practice (the gated block, `section.gated`) | one; in `.gated` aligned to the column start (`align-items: flex-start`, `text-align: left`), so it reads under the step h1 |
-| Sheet (#525) | `dialog.sheet` (`data-side="right"`), `.sheet-header`, `.sheet-title`, `.sheet-body`, `.sheet-close` | every page with the header ("Меню": lesson step pages always, frame pages below `SIDEBAR_BREAKPOINT`); lesson-theory, lesson-quiz, lesson-practice ("Уроки модуля", below `RAIL_BREAKPOINT`) | side left ("Меню", where the sidebar is) and right ("Уроки модуля", where the rail is). Upstream kept: `w-3/4 sm:max-w-sm`, `bg-background`, the side border, `shadow-lg` (here `--shadow-md`), header `p-4` with the title `font-semibold`, the overlay. Changed: the close button is a ghost icon Button "Закрыть" (`aria-label`), last in DOM, instead of `opacity-70` with sr-only "Close" (no opacity on controls, the global ring instead of `focus:ring-2 ... outline-hidden`); the slide is off under reduced motion ("Motion"); the trigger keeps Radix's `aria-haspopup="dialog"`, `aria-expanded`, `aria-controls`. Behaviour: "The two Sheets" (`frame-and-steps.md`) and "proto.js API", Sheet |
-| Table (#525) | `.table-container`, `table.table` (`thead`, `tbody`, `th scope="col"`, `td`) | my-courses | one. Upstream kept: the scrolling container, `w-full text-sm`, row rules `border-b` (none on the last row), head `h-10 px-2 text-left align-middle font-medium text-foreground` (`px-3` here, as the cells). Changed: no `whitespace-nowrap` on `th`/`td`, so a long course name wraps instead of widening the page at 320px (WCAG 1.4.10); cells `py-4 px-3` instead of `p-2`, the airy rows #525 asks for; no row `hover:bg-muted/50`, because a row is not a target, only its course link is |
-| none: custom sidebar `nav` (#525) | `nav.sidebar` holding a `ul.nav-list` of `a.nav-link` rows, a nested `ul.nav-list` for the courses | dashboard, my-courses, catalog, account, not-found (from `SIDEBAR_BREAKPOINT`; below it the same list in the "Меню" Sheet) | one. Not shadcn Sidebar: its provider binds Ctrl+B, which the agent CLI uses in the terminal (`ia.md` A3's reason), and brings a collapse state and an icon mode nobody designed; a plain `nav` list is all A525-8 needs. Coloured by `sidebar`, `sidebar-foreground`, `sidebar-accent`, `sidebar-border` |
-| none: rail `nav` "Навигация по модулю" (#525) | `nav.rail`, `.rail-body`, `.rail-next`, `.rail-section`, `.rail-heading`, `.module-line`, `ol.nav-list` of `a.nav-link`; below `RAIL_BREAKPOINT` `.step-header-nav` and the "Уроки модуля" Sheet | lesson-theory, lesson-quiz, lesson-practice | a composition of Button ("Далее", a link Button: default where it is the page's primary action, outline elsewhere, the gated form `aria-disabled` with its R1 reason), the nav rows and Progress (the module bar). shadcn has no rail or stepper (the mentor row records the same gap). Its rows are `.nav-link`, not Item: Item's smallest size (sm, `px-4 py-3`, 44px a row) makes a module of 13 lessons with three step rows taller than a 900px window, and the sidebar and both Sheets already use `.nav-link` |
-| none: step header (#525) | `.step-header`, `.step-title`, `.step-header-nav`, `.step-meta`; the closed `.outcomes` disclosure; `.step-end-nav` | lesson-theory, lesson-quiz, lesson-practice (`.step-end-nav`: lesson-theory, lesson-quiz) | a layout of Breadcrumb, the h1, Button ("Далее", "Уроки модуля" below `RAIL_BREAKPOINT`) and Collapsible ("Чему научитесь", theory); `.step-end-nav` repeats the header's "Далее" Button at the end of the step content below `RAIL_BREAKPOINT` |
-| none: "Источники" (#525) | `.sources` (`div.sources > h2 + ul`) in `.step-main` | lesson-theory | one: the text's source list after the prose, on `--prose-measure`, `space-12` below the text with a `border` rule and `space-8` above its `h2` (`text-lg`), the list `text-sm`, items `space-2` apart. No shadcn component is a titled link list after an article; the lesson page (pre-#525) keeps its own page copy |
-| Separator | `.separator` (`data-orientation`) | catalog, lesson | horizontal, vertical |
-| none: a composition of Button, Alert and Spinner ("Hint ladder" below) | `.mentor-block`, `.hint-levels`, `.hint-level`, `.hint-level-name`, `.mentor-actions`, `.mentor-action`, `.mentor-busy` | lesson, Проверки (check row panel, attempt panel) and Квиз (closed quiz block) (from #37) | review block: pending, done (with the transcript note and the cost line), failed and budget spent (destructive Alert with "Повторить" in its `.alert-actions`); ladder: nothing received, levels received, a locked level (its controls `aria-disabled` with one lock reason), every control `aria-disabled` with one reason (a call running, no mentor key), a failed hint (destructive Alert); busy display: plain (review block) and focusable (ladder). shadcn has no ladder or stepper; ButtonGroup (`ui/button-group.tsx`, new-york-v4) joins its buttons into one segmented control (`rounded-l-none`, `border-l-0` on every button after the first, `w-fit`, no wrap), so it leaves no room for each control's "до $N" and cannot wrap at 320px |
+| AlertDialog | `dialog.alert-dialog`, `.alert-dialog-title`, `.alert-dialog-description`, `.alert-dialog-list`, `.alert-dialog-footer` | lesson, lesson-practice, account | reset (F11.3: destructive action "Сбросить"); budget confirmation (F13.1, from #37 / #39: default action "Запустить", the checks in a `.alert-dialog-list` after the description); delete account (F29.2, from #223): destructive action "Удалить", a password Field between the description and the footer, inside one form |
+| Spinner | `.spinner` | lesson, lesson-practice, sign-in, sign-up, reset-password, account | one |
+| Kbd | `.kbd` | lesson, lesson-practice | one |
+| Tooltip | `.tooltip-anchor`, `.tooltip` (`data-side`) | lesson, lesson-practice (every icon button; a disabled one also shows its reason, `.tooltip-reason`) | top, right, left, bottom (the file tools, #764); in a Sheet at most `75vw - 1rem` wide; the anchor may itself be the trigger (split handle) |
+| Skeleton | `.skeleton`; `.quiz-skeleton`, `.quiz-skeleton-strip`, `.quiz-skeleton-lines`, `.skeleton[data-shape]` (#517) | lesson | one; the exam screen loading composition (strip and one question card, "Exam screen" below) |
+| Empty | `.empty`, `.empty-title`, `.empty-description` | dashboard | one |
+| Sheet (#525) | `dialog.sheet`, `.sheet-header`, `.sheet-title`, `.sheet-body`, `.sheet-close` | every page with the header ("Меню", below `SIDEBAR_BREAKPOINT`); lesson-practice ("Файлы", same width) | side left. Upstream kept: `w-3/4 sm:max-w-sm`, the side border, header `p-4`, the overlay. Changed: "Закрыть" is a ghost icon Button, last in DOM, instead of `opacity-70` with sr-only "Close"; the slide is off under reduced motion |
+| Table (#525) | `.table-container`, `table.table` (`thead`, `tbody`, `th scope="col"`, `td`) | my-courses; the module dialog (`.lesson-table`, #764: 46px rows, centred dots, the caption "Уроки"; `span.lesson-number` holds the number and the arrow of the current or next lesson) | my-courses: Upstream kept: the scrolling container, `w-full text-sm`, row rules `border-b` (none on the last row), head `h-10 px-2 text-left align-middle font-medium text-foreground` (`px-3` here, as the cells). Changed: no `whitespace-nowrap` on `th`/`td`, so a long course name wraps instead of widening the page at 320px (WCAG 1.4.10); cells `py-4 px-3` instead of `p-2`, the airy rows #525 asks for; no row `hover:bg-muted/50`, because a row is not a target, only its course link is |
+| none: custom sidebar `nav` (#525, #764) | `nav.sidebar` > `.sidebar-body` > `p.sidebar-title` and a `ul.nav-list` of `a.nav-link`; the "Меню" Sheet uses the same list, with `p.nav-label` as the heading line of "Все курсы" | dashboard, my-courses, catalog, account, not-found (from `SIDEBAR_BREAKPOINT`) | one. Not shadcn Sidebar: its provider binds Ctrl+B, which the agent CLI uses in the terminal, and brings a collapse state nobody designed |
+| none: rail `nav` "Навигация по модулю" (#764) | `nav.rail`, `.rail-body`, `.rail-next`, `.rail-row` (`.rail-row-text`, `.rail-row-title`, `.rail-row-note`, `.rail-check`), `.rail-progress`, `.rail-own`, `.rail-reason`, `.rail-toc`; `.rail-slot` below `RAIL_BREAKPOINT` | lesson-theory, lesson-quiz, lesson-practice | a composition of Button, Progress and Collapsible; shadcn has no rail |
+| Dialog (#764) | `dialog.dialog` (`data-size="lg"`), `.dialog-header`, `.dialog-title`, `.dialog-close`, `.dialog-body`, `.dialog-link`, `.dialog-notice`, `.dialog-text` | module dialog: dashboard, catalog, the three step pages; theory dialog: lesson-quiz, lesson-practice | module 42rem, `space-10` from the top, sized by its table; theory 56rem, nearly window high. Changed: "Закрыть" as in the Sheet |
+| Popover (#764) | `.popover`, a trigger with `data-popover`; `dl.key-list` in it (keys in `dt`, the action in `dd`) | lesson-practice ("Клавиши") | one, not modal |
+| none: dot (#764) | `.dot[data-fill="empty"\|"half"\|"full"\|"crossed"]`, `.dot-link` | dashboard, catalog, the module dialog | module: empty, half, full; step: empty, full; crossed only for a closed practice check or a closed exam (an ordinary quiz never closes). `aria-hidden`, the words beside it. Custom: shadcn has no status dot and a `.status-icon` is too heavy for a column of them |
+| none: toolbar, file tree, editor look (#764) | `.workspace-tools`, `.tree-tools`, `.tool-button`; `.files-body` (tools, field and tree, the part that moves into the Sheet "Файлы"), `.tree`, `.tree-row`, `.tree-field`, `.tree-empty` (one muted line in place of the tree: no files, or no environment yet); `.code-editor`, `.code-editor-gutter`, `.code-editor-text`, `.unsaved-mark` | lesson-practice | custom: shadcn has no toolbar, tree or editor. The WAI-ARIA toolbar and tree patterns; the prototype's editor is a textarea |
+| none: lesson and project cards, "Программа обучения" (#764) | `.lead-cards`, `.lead`, `.lead-card`, `.lead-card-text`; `.program`, `.program-title`, `.program-trigger`, `.program-body`, `.program-group`, `.module-list` (`role="list"`, `aria-labelledby` the course's h3; on the course page, which has no h3, the h2 "Программа обучения"), `.module-row`, `.module-title`, `.module-note` | dashboard; the programme also catalog | Card's border and Collapsible; custom classes, because one link covers a card and the modules run down two columns |
+| none: step head (#764) | `.step-header`, `.step-module`, `.step-title`; `.step-end-nav` | lesson-theory, lesson-quiz (practice: the h1 is visually hidden) | the module title as a muted link, then the h1 |
+| none: "Источники" (#525) | `.sources` (`div.sources > h2 + ul`) in `.step-main` | lesson-theory | one: the text's source list after the prose, on the whole column, `space-12` below the text with a `border` rule and `space-8` above its `h2` (`text-lg`), the list `text-sm`, items `space-2` apart. No shadcn component is a titled link list after an article; the lesson page (pre-#525) keeps its own page copy |
+| Separator | `.separator` (`data-orientation`) | the rail of the step pages, the "Меню" Sheet | horizontal, vertical |
+| none: a composition of Button, Alert and Spinner ("Hint ladder" below) | `.mentor-block`, `.hint-levels`, `.hint-level`, `.hint-level-name`, `.mentor-actions`, `.mentor-action`, `.mentor-busy` | lesson, Проверки (check row panel, attempt panel) and Квиз (closed quiz block, exam mode only from #764) (from #37) | review block: pending, done (with the transcript note and the cost line), failed and budget spent (destructive Alert with "Повторить" in its `.alert-actions`); ladder: nothing received, levels received, a locked level (its controls `aria-disabled` with one lock reason), every control `aria-disabled` with one reason (a call running, no mentor key), a failed hint (destructive Alert); busy display: plain (review block) and focusable (ladder). shadcn has no ladder or stepper; ButtonGroup (`ui/button-group.tsx`, new-york-v4) joins its buttons into one segmented control (`rounded-l-none`, `border-l-0` on every button after the first, `w-fit`, no wrap), so it leaves no room for each control's "до $N" and cannot wrap at 320px |
 
 Custom pieces, each with its reason: `svg.icon` (#517): an inline lucide icon, `space-4`, `currentColor`
 stroke, `aria-hidden="true" focusable="false"`; `[data-filled="true"]` fills it. Only `.icon-flag` (lucide
 `flag`) exists: the learner's own mark, not a status, so not a `.status-icon` value; the app renders lucide-react
-`Flag`. From #525 the same `svg.icon` carries lucide `menu` ("Меню"), `moon` ("Тёмное оформление"), `arrow-right`
-(after "Далее") and `x` (the Sheet's "Закрыть"), the app's lucide-react `Menu`, `Moon`, `ArrowRight`, `X`.
+`Flag`. From #764 pages write
+`<i data-icon="<lucide name>"></i>` and `proto.js` draws the icon ("proto.js API", Icons).
 `.status-icon` (`data-status` success, destructive, warning, info,
 queued, running, running-still, muted, closed, chosen, partial): one icon per status with a different shape, except
 `running-still`, the motionless form of `running`, which keeps its shape; shapes differ because colour is
@@ -344,7 +341,7 @@ spin class); `closed` is a lock in the
 every other status, never an SVG child or a glyph, so it differs from the failed cross by shape (the app's
 icon: lucide `Lock`, `lucide-react` `^1.65.0` in `apps/web/package.json:23`); `chosen` is not a status but the
 quiz review mark "Ваш ответ": a solid `foreground` ring with a dot, a shape no status uses, so the mark never
-reads as a result ("Верный ответ" takes the `success` check mark); `partial` (#525) is the lesson status "В
+reads as a result ("Верный ответ" takes the `success` check mark); `partial` (#525; no page draws it since the #764 dots) is the lesson status "В
 процессе": a `primary` ring with its right half filled 2px inside it (6.325:1 / 7.247:1 on `background`, 5.802:1 /
 5.539:1 on `accent`), a shape no other status uses; the app's icon: lucide `Contrast` (a circle with its right
 half filled), in `text-primary`.
@@ -360,13 +357,11 @@ app's Alerts lead with an icon of their tone where the prototype puts a `.status
 (`apps/web/components/auth-form-parts.tsx`); the check-state error, the course error and the notifications'
 error `CircleX`, their notices `Info`; the quiz Alerts the `StatusIcon` of their status
 (`apps/web/components/quiz/quiz-result.tsx`, `quiz-panel.tsx`), so the shapes above.
-Lesson status set (#525, `ia.md` "Closed status sets", one shape each, never colour alone): "Не начат" `muted`
+Lesson status set (#525, `ia.md` "Closed status sets", one shape each, never colour alone; from #764 the pages show
+progress with the dots instead): "Не начат" `muted`
 (dotted ring), "В процессе" `partial`, "Пройден" `success` (check mark), "Не пройден" `destructive` (cross); the
 app's lucide icons: `CircleDashed`, `Contrast`, `CircleCheck`, `CircleX` (`apps/web/components/status-icon.tsx:57-71`).
-`.lesson-status`: the icon and its label as muted `text-sm` (`span.lesson-status` with a leading `.status-icon`),
-where the label is visible (course page, dashboard program); in a lesson line the icon leads the row and
-`.lesson-status` holds the label alone; in the rail and its Sheet the label is the row's hidden text
-(`.sr-only-inline`, ". Пройден"). `.choice-indicator`
+`.choice-indicator`
 (`data-type="radio|checkbox"`, `data-checked="true"`, `aria-hidden`): the RadioGroup or Checkbox drawing on a
 span, for the quiz review, which shows answers without inputs; `.disabled-reason`: the R1
 reason text, next to its control, or, for a row of adjacent controls that share a reason (R1's row form: the
@@ -378,7 +373,7 @@ display's words, never inside a button or a live container;
 `.check-row-time`: the running time inside a check row button ("0:42 из 2:00"), no role, read as part of
 the button's name, because a button's children are presentational and a role there is dropped; one rule
 gives both the same look (`tabular-nums`, `muted-foreground`); `.icon-note`: a muted `text-sm` line with a leading `.status-icon`
-("Прогресс недоступен" on dashboard and catalog), on a `p` or a heading (weight 400, the heading keeps
+("Прогресс недоступен" on my-courses, the hint line of a quiz question), on a `p` or a heading (weight 400, the heading keeps
 its level), the icon on the first line when the text wraps. shadcn has no such piece; the Alert is too
 heavy for a one-line note. `.sr-only-inline`: visually hidden text that stays in its line, for the ". "
 joins between the fields of an attempt row and a "Где трудно" row (`progress.md` A72-19), where the layout
@@ -399,13 +394,9 @@ flex `.tabs-trigger` after the status icon, whose separator is a space. The spac
 blockified span is the separator ("Окружение остановлено", measured in #134), and the app builds the same name
 with a space text node before Tailwind's `sr-only` span (`apps/web/components/lesson/pane-switch.tsx:73-80`).
 
-Compositions (no new primitives): the header `.topbar` (with `.topbar-brand`, `.topbar-menu`, `.topbar-end`,
-`.topbar-label`, `.user-email`; `.topbar-nav` is removed in #525, "Header rules"), the frame and step shells
-(#525, "Frame and step layout": `.app[data-shell="frame"]`, `.frame`, `.sidebar`, `.nav-list`, `.nav-link`,
-`.app[data-shell="step"]`, `.step-layout` with `data-width="full"`, `.step-main`, `.rail`, `.rail-body`,
-`.rail-next`, `.rail-section`, `.rail-heading`, `.step-header`, `.step-title`, `.step-header-nav`, `.step-meta`,
-`.step-end-nav`, `.course-line`, `.module-line`, `.lesson-status`, `.item.lesson-line`, `.task-block`, `.task-block-body`,
-`.question-progress`), `.notifications` (R2), `.env-statusbar` (`.env-status`, `.env-status-text`,
+Compositions (no new primitives): the header `.topbar` (with `.topbar-brand`, `.topbar-menu`, `.topbar-links`,
+`.topbar-end`; `.user-email` only on lesson), the frame and step shells ("Frame, steps and
+workspace" below), `.course-line`, `.task-block`, `.task-block-body`, `.question-progress`, `.notifications` (R2), `.env-statusbar` (`.env-status`, `.env-status-text`,
 `.env-status-note`, `.env-status-note[data-tone="warning"]` with a leading warning `.status-icon` for
 the API key note F8.3, `.env-actions`, `.env-hint`, `.error-details`), `.check-bar` (`.check-bar-controls`,
 `.check-bar-status`), `.check-list` / `.check-row-trigger` (`.check-row-line` with `.check-row-title` and `.check-row-status`,
@@ -417,7 +408,7 @@ the API key note F8.3, `.env-actions`, `.env-hint`, `.error-details`), `.check-b
 `.ansi-bright-<color>`, `.terminal-cursor`, `.terminal-selection`, `data-connection="lost"`,
 `.terminal-placeholder`), `.editor-frame` (an `iframe`; `.editor-mock` is the prototype placeholder
 document inside it), `.lesson-layout` with `.pane`, `.pane-switch`, `.lesson-header`,
-`.lesson-meta`, `.toc` (sizes its heading `text-sm` at any level; in `.step-main` a bordered block hidden from `RAIL_BREAKPOINT`); `.theory-text`, `.sources` (theory step); `.quiz-step` (quiz step); `.checks-panel`, `.gated` (practice step); the frame page columns `.dashboard` (`.next-lesson`, `.next-lesson-title`, `.course-summary`, `.program`, `.program-module`, `.program-module-head`), `.my-courses`, `.catalog` (`.course-header`, `.course-header-line`, `.modules`, `.module-section`), `.account-form`, `.delete-field` ("Frame and step layout" below); `.quiz` (`.quiz-intro`, `.quiz-header`,
+`.lesson-meta`, `.toc` (sizes its heading `text-sm` at any level; lesson only); `.theory-text`, `.sources` (theory step); `.quiz-step` (quiz step); the ordinary quiz (#764): `.quiz-question` (one question, a `space-6` column), `.question-progress`, `.quiz-prompt`, `.quiz-result`; `.workspace` and its parts, `.checks-panel` (practice step, "Вывод"; first in it a hidden `h3.sr-only` "Проверки" with `tabindex="-1"`, which names the check list and, focused, scrolls the panel to its top); the frame page parts `.my-courses`, `.course-header`, `.course-header-line`, `.account-form`, `.delete-field` ("Frame, steps and workspace" below); `.quiz` (`.quiz-intro`, `.quiz-header`,
 `.question`, `.verdict`, `.review-options`, `.review-option`, `.review-option-body`, `.review-marks`,
 `.review-mark`, `.explanation`; "Quiz panel" below); the exam screen (#517: `.quiz-progress`,
 `.quiz-progress-label`, `.question-card`, `.quiz-footer`, `.quiz-footer-nav`, `.quiz-nav`, `.quiz-nav-head`,
@@ -427,9 +418,7 @@ document inside it), `.lesson-layout` with `.pane`, `.pane-switch`, `.lesson-hea
 `.domain-bar-value`, `.review-option[data-verdict]`, `.quiz-summary`, `.quiz-summary-list`; round 2:
 `.quiz-progress[data-sticky]`, `.quiz-score-need`, `.domain-bar[data-tone="warning"]`,
 `.quiz-body`, `.quiz-main`, `.quiz-summary-head`, `.quiz-summary-send`, `.quiz-skeleton`; "Exam screen" below; retired
-in #525: `.quiz[data-layout="rail"]` and `.quiz-rail` (the navigator stacks, A525-6, D10; a page that still has a
-`.quiz-rail` wrapper gets a plain block under the question) and `.quiz-summary-retry` (its line and button moved into
-the result block, A525-7)); page shell `.app`, `.page`, `.column`, `.skip-link`, `.sr-only`, `.sr-only-inline`; `.outcomes`; prototype chrome `.proto-chrome`
+in #525: `.quiz[data-layout="rail"]`, `.quiz-rail` and `.quiz-summary-retry` (A525-6, A525-7)); page shell `.app`, `.page`, `.column`, `.skip-link`, `.sr-only`, `.sr-only-inline`; `.outcomes`; prototype chrome `.proto-chrome`
 (state index, theme toggle; not product UI).
 
 Environment frames: the terminal frame (`.terminal-frame`) and the editor frame (`.editor-frame`, F12, from
@@ -449,18 +438,14 @@ the window's `focus` ("Editor frame focus" below). The rule also keeps
 placeholder: `<html class="dark" lang="en">` linking `tokens.css` and `proto.css` (a `srcdoc` document
 resolves links against the page's URL), `<body class="editor-mock">`, plain text in a `pre`, no script.
 
-`.column` is the one readable column inside `.page` (dashboard, catalog): `<div class="column">`, children
-`space-8` apart, at most `--column-max`. `.outcomes` is the "Чему научитесь" block on catalog and lesson,
+`.column` is the one readable column inside `.page` (the frame pages): `<div class="column">`, children
+`space-8` apart, at most `--column-max`. `.outcomes` is the "Чему научитесь" block on lesson,
 one structure: `<div class="outcomes"><hN>Чему научитесь</hN><ul><li>...</li></ul></div>`, the heading
-at the page's level (`h3` in a catalog module section, `h2` in the lesson header), set in `text-sm`;
+at the page's level (`h2` in the lesson header), set in `text-sm`;
 lists indented `space-6`, `text-sm`, items `space-1` apart; extra wrappers inside keep the list rules.
 The collapsible variant (lesson, gallery "Collapsible") wraps the lists and the trigger in one stack:
 `<div class="outcomes"><hN>...</hN><div class="stack" data-gap="2"><ul>...</ul><ul id="..." hidden>...</ul>
-<button ... data-collapsible>...</button></div></div>`. From #525 the step header and each course page module
-use the closed disclosure instead, the heading holding the trigger:
-`<div class="outcomes"><hN><button class="button collapsible-trigger" type="button" data-variant="ghost"
-data-size="sm" data-collapsible aria-expanded="false" aria-controls="ID">Чему научитесь</button></hN><ul id="ID"
-hidden>...</ul></div>`. Pages define none of them.
+<button ... data-collapsible>...</button></div></div>`. Pages define none of them.
 
 Check row (F13.3, F14; `design/flows/checks.md` "Check row fields" decides which item shows for which status
 word):
@@ -493,9 +478,10 @@ word):
 - Open: `.check-row-panel` holds, in order, the closed note and the sticky-pass note (`p.text-sm`), the
   grader message (`pre.check-row-message`), "Подробности" (`button.button.collapsible-trigger`, ghost, sm,
   `data-collapsible`, collapsed by default, controlling one `pre.error-details`: the environment's markup
-  and class), the cost and the counter (`p.text-sm.muted`), then the quiz row's "Пройти квиз". Items are
+  and class), the cost and the counter (`p.text-sm.muted`), then, on the older `lesson` page only, the quiz row's "Пройти квиз". Items are
   `space-2` apart; a hidden item takes no space.
-- The quiz check row (F15, from #36; `quiz.md` "Quiz check row in Проверки"): status "Ответы не
+- The quiz check row (older `lesson` page only: from #764 the practice step has none, A764-8; F15, from #36;
+  `quiz.md` "Quiz check row in Проверки"): status "Ответы не
   отправлялись" with the `muted` dotted ring before any attempt; no closed note; the panel holds the counter,
   then, while an attempt can be made, "Пройти квиз": `button.button`, outline, sm, a direct child of the
   panel drawn on a line of its own (`.check-row-panel > .button`). Outline, not default, because the page's
@@ -539,8 +525,8 @@ other container has them. Its one dependency on the system, the gap, it reads fr
 `window.proto.statusTextGapMs` ("proto.js API", status-text gap), so the gap has one value.
 
 The quiz load status container (`role="status"`, `ia.md` R2, `quiz.md` "The quiz load status container")
-is page script too, for the same reason: it is written in one case only, once per failed load, with
-"Не удалось загрузить квиз" (a load fails with the Квиз panel shown and no focus move announces it), only
+is page script too, for the same reason. It is written in two cases: in exam mode with a time limit "Осталось 5
+минут" once per attempt, and once per failed load "Не удалось загрузить квиз" (a load fails with the Квиз panel shown and no focus move announces it), only
 while the Квиз panel is shown, after the panel's `aria-busy` is removed, `window.proto.statusTextGapMs` after
 a recent check bar text, and no sooner than `QUIZ_LOAD_STATUS_MIN_AGE_MS` (100 ms) after the panel was shown;
 it is emptied when a load starts.
@@ -575,7 +561,7 @@ disabled Button, the destructive Alert), each measured in "Contrast runs" or by 
   | Placement (flows) | Parent | Gap above | Why this gap |
   |-------------------|--------|-----------|--------------|
   | check row panel, Проверки: review block and ladder (A71-5, A71-6) | `.check-row-panel` | `space-4` | one step above the panel's `space-2`, so the `h4` starts a part of the row |
-  | closed quiz block, Квиз: review block (A71-5) | `.quiz` (a direct child, after the closed result Alert) | `space-6` | the quiz panel's part gap: the review is one of its parts, as the result block and each question; no override |
+  | closed quiz block, Квиз (exam mode): review block (A71-5) | `.quiz` (a direct child, after the closed result Alert) | `space-6` | the quiz panel's part gap: the review is one of its parts, as the result block and each question; no override |
   | attempt panel, Проверки history: done review (A71-10) | `.history-results > li` | `space-2` | results are `space-4` apart; a larger gap would put the review as far from its result as from the next result |
 
   "Разобрать с ментором" sits in the same parent at the same gap: after the counter in the check row panel
@@ -635,9 +621,12 @@ disabled Button, the destructive Alert), each measured in "Contrast runs" or by 
 
 ### Quiz panel (F15, from #36)
 
-The Квиз tab panel, `design/flows/quiz.md` "Quiz panel, in DOM order" and "Question block". None of it is in
-`apps/web` yet: no RadioGroup, Checkbox, quiz component or `chosen` icon; #36 builds them from this section.
-Markup, in DOM order (ids are the page's):
+From #764 only exam mode (more than 12 questions, on the quiz step) and the older `lesson` page (its tab "Квиз") use
+this panel. An ordinary quiz has none of the header, limit, closing, rules note, result Alert, error summary or
+"Отправить ответы": "Frame, steps and workspace" below. Flows: `design/flows/quiz.md` "Quiz panel, in DOM order" and
+"Question block". The app's parts are in `apps/web/components/quiz/`. The markup shows every part once, in DOM order
+(ids are the page's), not one screen: exam mode shows one question at a time in a `.question-card`, and the error
+summary, the send error and "Отправить ответы" stand only in the pre-send summary ("Exam screen" below).
 
 ```html
 <div class="quiz">
@@ -649,19 +638,21 @@ Markup, in DOM order (ids are the page's):
       <p>Попытка 3 из 3</p>
       <span data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Осталась 1 попытка</span>
     </div>
-    <!-- on question 1's view of attempt 1 only: <p class="field-description" id="quiz-rules-note">...</p> -->
+    <!-- question 1's view of attempt 1 only, by the rows of quiz.md "Quiz rules note":
+         <p class="field-description" id="quiz-rules-note">...</p> -->
   </div>
-  <!-- result block, error summary: focusable Alerts (below) -->
+  <!-- result block: a focusable Alert (below) -->
   <div class="question" data-anchor-block>
     <h3 id="q5-heading">Вопрос 5 из 6</h3>
     <div class="prose" id="q5-prompt"><!-- the prompt Markdown --></div>
     <p class="field-description" id="q5-note">Засчитывается только точный набор ответов</p>
+    <p class="field-description" id="q5-pick">Выберите все верные. Выбрано 0</p>
     <p class="field-error" id="q5-error">Выберите хотя бы один вариант</p>
-    <div class="choice-group" role="group" aria-labelledby="q5-heading" aria-describedby="q5-prompt q5-note q5-error">
+    <div class="choice-group" role="group" aria-labelledby="q5-heading" aria-describedby="q5-prompt q5-note q5-pick q5-error">
       <label class="choice"><input class="checkbox" type="checkbox" name="q5" id="q5-a"><span class="choice-text">...</span></label>
     </div>
   </div>
-  <!-- send error: a focusable destructive Alert -->
+  <!-- in the pre-send summary: error summary, send error (focusable destructive Alerts), then the button -->
   <button class="button" type="button" id="quiz-send">Отправить ответы</button>
 </div>
 ```
@@ -674,10 +665,10 @@ Markup, in DOM order (ids are the page's):
   check row's `[data-tone="warning"]` element (Check row, above).
 - `.question`: `space-3` between its parts; `scroll-margin-top: space-4`. A `single` question uses
   `role="radiogroup"` and `input.radio` with one `name`; a `multiple` one `role="group"` and `input.checkbox`
-  plus the note. The note is `.field-description` (the app's `FieldDescription`, `ui/field.tsx:123-136`, the
+  plus the note and the pick line ("Выбрано P из S", or "Выберите все верные. Выбрано P"). Both are `.field-description` (the app's `FieldDescription`, `ui/field.tsx:123-136`, the
   same muted `text-sm`); the message is `.field-error`, plain text: never the app's `FieldError`, which renders
   `role="alert"` (`ui/field.tsx:204`), but a plain `p` as sign-in's `FieldErrorText`
-  (`components/sign-in-form.tsx:208-215`). `aria-describedby` lists prompt, note, error, only those shown.
+  (`components/sign-in-form.tsx:208-215`). `aria-describedby` lists prompt, note, pick line, error, only those shown.
 - RadioGroup and Checkbox (`.choice-group`, `.choice`, `.radio`, `.checkbox`): native inputs drawn after
   shadcn's `new-york-v4` `ui/radio-group.tsx` and `ui/checkbox.tsx`. Boundary `input` (3.641:1 / 3.606:1 on
   `background`; never `border`, 1.260:1). The app vendors both files and changes exactly the tokens marked
@@ -744,18 +735,23 @@ option card takes a 2px `Highlight` border (its shadow and tint are dropped ther
 - Locked while sending: `aria-disabled="true"` on every option input and on its group, never `disabled`
   (R1). The look stays (a muted fill fails as above; the busy button holds the reason); only the cursor turns
   `not-allowed`. proto.js cancels the change (click, Space, arrow keys); the app cancels value changes and the
-  arrow keys before Radix handles them (`quiz.md` "Sending").
+  arrow keys before Radix handles them (`quiz.md` "Sending"). In exam mode the lock also covers "Предыдущий вопрос",
+  the navigator, the summary entries and the rail's "Пройти заново": `aria-disabled`, still Tab stops.
 - Prompt code: the `.code-block` composition without its header; the `pre` carries
   `data-scroll-label="Код к вопросу"`, and proto.js gives it `tabindex="0"`, `role="group"` and that
   `aria-label` only while it overflows. The rule and the inset ring: "Scrollable code".
-- Result block, error summary, send error: the focusable-message Alert (inventory, Alert), never
-  `role="alert"`; the app's `Alert` renders `role="alert"` (`ui/alert.tsx:36`) and is overridden with
+- Result block, error summary, send error (exam mode and the older `lesson` page): the focusable-message Alert (inventory, Alert), never
+  `role="alert"`; the app's `Alert` renders `role="alert"` (`ui/alert.tsx:39`) and is overridden with
   `role="group" tabIndex={-1}` as sign-in does (`components/sign-in-form.tsx:232-238`). Result block: default
   variant, leading icon by outcome (`destructive` cross failed, `success` check mark passed, `closed` lock
   closed, `warning` refused), the title, then one `p.alert-description` per line, the lesson line last, every
-  line id in `aria-describedby`. Error summary: destructive variant, the title, then `ul.alert-links`, one link
-  per unanswered question to its first option (`href="#<option id>"`). Each link is at least 24px tall, so it
-  meets WCAG 2.5.8 by size; the spacing exception is not needed. Send error: destructive variant, the title
+  line id in `aria-describedby`. The score line is a `.quiz-score` with its bar ("Exam screen" below): the title of a
+  failed result, the first line of a pass or a close; a refusal's latest result is plain text. A failed result in exam
+  mode ends with "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку." (the older `lesson`
+  page has no such line). The result block holds no Button: "Пройти заново" is in the rail (A764-17). Error summary:
+  destructive variant, the title, then `ul.alert-links`, one link Button per unanswered question; it opens the question
+  and focuses its first option. Each is at least 24px tall, so it meets WCAG 2.5.8 by size; the spacing exception is not
+  needed. Send error: destructive variant, the title
   only. Load error: the plain destructive Alert (no role, no tabindex on the Alert), its title an
   `h3.alert-title.text-sm` with `tabindex="-1"` (`#quiz-load-error-title`, focused when "Повторить" fails
   again), with "Повторить" (secondary, sm) described by the title; on the page a visually hidden
@@ -767,256 +763,72 @@ option card takes a 2px `Highlight` border (its shadow and tint are dropped ther
   icon, "Верный ответ" with the `success` check mark, `text-sm` in `foreground`, a space between the two
   marks. Not inputs: `readonly` does not apply to radios and checkboxes, `disabled` drops Tab and contrast
   (`quiz.md` "Question block").
-- Verdict in the h3: `<h3 id="q5-heading">Вопрос 5 из 6 <span class="verdict"><span class="status-icon"
+- Verdict in the review's h3 (both modes; while an ordinary quiz is answered the button carries it):
+  `<h3 id="q5-heading">Вопрос 5 из 6 <span class="verdict"><span class="status-icon"
   data-status="destructive" aria-hidden="true"></span>Неверно</span></h3>` (`success` check mark with
   "Верно"). Inline, not flex, so the space before the verdict is rendered and the heading's name reads "Вопрос
   5 из 6 Неверно" (checked in Chromium's accessibility tree); the heading keeps its size and weight, which
   `.icon-note` would drop.
 - Explanation: `div.explanation` holding `h4` "Пояснение" (the base h4: `text-base`, 600) and the rendered
-  Markdown in `.prose`, `space-2` apart, after the review list.
-- Quiz notice (P9): the idle warning's composition (default Alert, info icon, title, sm "Открыть квиз" in
+  Markdown in `.prose`, `space-2` apart, after the review list. In an ordinary quiz the same block, headed by an `h3`,
+  also follows the button after a right answer, and never after a wrong one.
+- Quiz notice (P9; exam mode and the older `lesson` page, an ordinary quiz has none): the idle warning's composition (default Alert, info icon, title, sm "Открыть квиз" in
   `.alert-actions`, no role on the Alert) in a third container of `.notifications`; no new class.
 
-Header rules (#525, `frame-and-steps.md` A525-8; "header" is the bar earlier text calls the top bar). The same
-on every page with it (all but sign-in, sign-up, reset-password); the one difference by page type is "Меню":
+Header rules (#764, `reference-structure.md` A764-16). The same on every page with it (all but sign-in, sign-up,
+reset-password; `lesson` keeps its old one). Markup: gallery, "header, sidebar, Sheet "Меню"".
 
-```html
-<header class="topbar" data-region>
-  <a class="topbar-brand" href="/">Академия</a>
-  <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog"
-    aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu">MENU-ICON Меню</button>
-  <div class="topbar-end">
-    <button class="toggle" type="button" data-theme-toggle aria-pressed="false">MOON-ICON<span class="topbar-label">Тёмное оформление</span></button>
-    <div class="dropdown"><!-- the user menu, as before: trigger with .user-email, .dropdown-menu --></div>
-  </div>
-</header>
-```
+- "Академия", "Моё обучение", the menu "Все курсы" (courses by name, a separator, "Мои курсы"); `.topbar-end`: the user
+  menu (an `icon-sm` Button named by the email), then "Тёмное оформление". No `nav`, not sticky.
+- On the course page and every lesson step the course's item, in the menu and in the Sheet, has `aria-current="true"`
+  and a check icon last. No other header item is ever current.
+- Below `SIDEBAR_BREAKPOINT` "Меню" replaces the links. Its Sheet: "Моё обучение", "Все курсы" with the courses, a
+  separator, the sidebar's items. One row at 320px.
 
-- `<header class="topbar" data-region>` is the banner; a lesson step page may name it "Верхняя панель" (an F6
-  stop). It is not sticky at any width, so it never covers a focused element (WCAG 2.4.11).
-- No `nav` in the header and no `.topbar-nav`: "Главная" and "Курс" left it in #525, and an empty `nav` landmark
-  is not rendered (E11). `aria-current` moved to the sidebar and the "Меню" Sheet. The A218-3 links sentence of
-  the earlier top bar is replaced by A525-8.
-- "Меню" (`.topbar-menu`): a ghost sm Button with the lucide `menu` icon and its word, the Sheet trigger
-  (`aria-haspopup="dialog"`, `aria-expanded`, `aria-controls` the Sheet). Rendered on every lesson step page
-  (`.app[data-shell="step"]`) and on a frame page (`.app[data-shell="frame"]`) only below `SIDEBAR_BREAKPOINT`;
-  in the app a frame page renders it with `lg:hidden`.
-- "Тёмное оформление": the Toggle (inventory) with the lucide `moon` icon; its words are `.topbar-label`, visually
-  hidden below 48rem, so on a phone the control is the icon and its name stays the words.
-- The user menu as before (`.user-email` cut at 14rem, 6rem below 480px, the full email in the trigger's name and
-  in the menu label).
-- 320px and 400 % zoom: the row wraps and `.topbar-end` moves to a second row, right-aligned; at 375px one row
-  holds "Академия", "Меню", the icon toggle and a 6rem email (the header's inline padding is `space-3` below 480px).
-  Pages add no header overrides.
+### Frame, steps and workspace (#764)
 
-### Frame and step layout (#525)
+`design/flows/reference-structure.md`; the parts of `frame-and-steps.md` it keeps. The gallery holds the markup of each
+page to copy ("theory step page", "quiz step page", "practice workspace", "lesson and project cards"); the gallery
+writes h4 where the page has its h1.
 
-`design/flows/frame-and-steps.md` A525-8 to A525-17, "Module and course lines", "The two Sheets". Named values:
-"Spacing scale". Markup the pages reuse (ids are the page's; the gallery demotes headings by two levels):
-
-```html
-<!-- Frame page: dashboard, my-courses, catalog, account, not-found -->
-<div class="app" data-shell="frame">
-  <a class="skip-link" href="#main">К содержимому</a>
-  <header class="topbar" data-region>...</header>
-  <div class="notifications" data-notifications data-region>...</div>
-  <div class="frame">
-    <nav class="sidebar" aria-label="Меню" data-region>
-      <ul class="nav-list" role="list">
-        <li><a class="nav-link" href="/" aria-current="page">Главная</a></li>
-        <li><a class="nav-link" href="/courses">Мои курсы</a>
-          <ul class="nav-list" role="list"><li><a class="nav-link" href="/courses/ID">COURSE NAME</a></li></ul></li>
-      </ul>
-    </nav>
-    <main class="page" id="main" tabindex="-1" data-region>...</main>
-  </div>
-</div>
-
-<!-- Lesson step page: theory, quiz, practice (data-width="full" on .step-layout for practice) -->
-<div class="app" data-shell="step">
-  <a class="skip-link" href="#main">К содержимому</a>
-  <header class="topbar" data-region>...</header>
-  <div class="notifications" data-notifications data-region>...</div>
-  <div class="step-layout">
-    <main class="step-main" id="main" tabindex="-1" data-region>
-      <div class="step-header">
-        <nav class="breadcrumb" aria-label="Навигация"><ol><li><a>COURSE</a></li><li><a>MODULE</a></li><li><a href="LESSON">LESSON</a></li></ol></nav>
-        <h1 class="step-title" tabindex="-1">Теория: LESSON</h1>
-        <div class="step-header-nav">
-          <a class="button" href="NEXT">Далее ARROW-ICON</a>
-          <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false"
-            aria-controls="sheet-lessons" data-dialog-open="sheet-lessons">Уроки модуля</button>
-        </div>
-        <p class="step-meta">около 25 мин</p>                       <!-- theory only -->
-        <div class="outcomes"><h2><button class="button collapsible-trigger" type="button" data-variant="ghost"
-          data-size="sm" data-collapsible aria-expanded="false" aria-controls="outcomes">Чему научитесь</button></h2>
-          <ul id="outcomes" hidden>...</ul></div>                      <!-- theory only -->
-      </div>
-      <!-- the step's content -->
-      <div class="step-end-nav">                                     <!-- theory and quiz; below RAIL_BREAKPOINT -->
-        <a class="button" href="NEXT">Далее ARROW-ICON</a>
-      </div>
-    </main>
-    <nav class="rail" aria-label="Навигация по модулю" data-region>
-      <div class="rail-body">
-        <a class="button rail-next" href="NEXT">Далее ARROW-ICON</a>
-        <div class="rail-section">
-          <h2 class="rail-heading">Уроки модуля</h2>
-          <div class="module-line"><p>2 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 33.33%"><span class="progress-indicator"></span></div></div>
-          <ol class="nav-list" role="list">
-            <li><a class="nav-link" href="LESSON-1"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>01. TITLE<span class="sr-only-inline">. Пройден</span></span></a></li>
-            <li><a class="nav-link" href="LESSON-2"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>02. TITLE<span class="sr-only-inline">. В процессе</span></span></a>
-              <ol class="nav-list" role="list">
-                <li><a class="nav-link" href="THEORY" aria-current="page">Теория</a></li>
-                <li><a class="nav-link" href="QUIZ"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
-                <li><a class="nav-link" href="PRACTICE">Практика</a></li>
-              </ol></li>
-          </ol>
-        </div>
-        <div class="rail-section">                                    <!-- theory only -->
-          <h2 class="rail-heading" id="toc-heading">Содержание</h2>
-          <ol class="nav-list" role="list" aria-labelledby="toc-heading"><li><a class="nav-link" href="#SECTION">SECTION</a></li></ol>
-        </div>
-      </div>
-    </nav>
-  </div>
-</div>
-
-<!-- The two Sheets: "Меню" (left) holds the sidebar's list; "Уроки модуля" (right) the module line and the list -->
-<dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
-  <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
-  <div class="sheet-body"><nav aria-labelledby="sheet-menu-title"><ul class="nav-list" role="list">...</ul></nav></div>
-  <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close>X-ICON</button>
-</dialog>
-<dialog class="sheet" id="sheet-lessons" data-side="right" aria-labelledby="sheet-lessons-title">
-  <div class="sheet-header"><h2 class="sheet-title" id="sheet-lessons-title">Уроки модуля</h2></div>
-  <div class="sheet-body"><div class="module-line">...</div><ol class="nav-list" role="list">...</ol></div>
-  <button class="button sheet-close" ...>X-ICON</button>
-</dialog>
-```
-
-- Frame (A525-8): from `SIDEBAR_BREAKPOINT` `.frame` is two columns, the sidebar (`--sidebar-width`, `sidebar`
-  surface, a `sidebar-border` rule on its right, the list sticky at the top) and main, whose `.page` starts
-  beside it (not centred in what is left) with `space-10` gutters. Below it the sidebar is `display: none` (no Tab
-  or F6 stop, as the app's `hidden lg:block`) and the same list is in the "Меню" Sheet. The sidebar `nav` comes
-  before `main` in DOM order, so the F6 cycle is "Верхняя панель", "Уведомления", "Меню", `main` (`ia.md` R3).
-  The course list cannot be read: the sidebar shows "Главная" and "Мои курсы" only (F30 error states).
-- Nav rows `.nav-link`: one look for the sidebar, both Sheets and the rail ("Focus ring" for the current row).
-  A lesson row leads with its lesson status icon and carries the status label as hidden text after the title
-  (". Пройден"; the label in the name, never colour alone); a step row of the current lesson ends with its mark
-  icon (`success` for ", пройден" and ", пройдена", `closed` for ", не пройден") with the mark as hidden text
-  (A525-12); theory never has a mark. Rows are at least `--control-height` (36px) tall, above the 24px target
-  (WCAG 2.5.8).
-- Step layout (A525-10, A525-16): `.step-layout` is one column below `RAIL_BREAKPOINT` (`.step-main` at most
-  `--step-column-max`, centred) and from it `minmax(0, --step-column-max)` plus `--rail-width`, `space-12` apart, the
-  pair centred in the window. The page scrolls as a document. The rail is sticky `space-8` below the window top,
-  in its own column (it never covers `main`, WCAG 2.4.11), and scrolls by itself when taller than the window.
-  Below `RAIL_BREAKPOINT` the rail is `display: none` (the app does not render it) and `.step-header-nav` shows
-  "Далее" and "Уроки модуля" after the h1; from it `.step-layout .step-header-nav` is `display: none`. On the
-  theory step "Содержание" goes back to the top of the text below `RAIL_BREAKPOINT`: `.step-main .toc` is a bordered
-  block (`radius-lg`, padding `space-4` / `space-5`, `space-10` above the text) and from `RAIL_BREAKPOINT` it is
-  `display: none`, so the rail's "Содержание" section is the only copy (no duplicate links in the Tab order). The practice step sets `data-width="full"`: `.step-main` has no maximum and the rail column stays
-  `--rail-width`; the panes, the check bar and the environment inside `main` are the lesson page's (A525-18).
-- Theory step (A525-10): `div.theory-text` (`tabindex="-1"`, the retry target of the text load error, with the
-  `--focus-offset` ring) holds `.toc`, the `.prose` text (its first child has no top margin, so the text starts at
-  the step header's `space-8`) and `.sources` ("Источники", inventory). The prerequisite Alert (F6.2) in
-  `.step-header` has `space-2` more above it than the header's item gap.
-- Quiz step (A525-6, A525-17): `div.quiz-step` holds the "Задание" block and the `.quiz`, `space-8` apart; inside
-  `.quiz` the parts keep `space-6`. The quiz's `h2` in `.quiz-intro` is `text-xl`; an Alert inside a `.question`
-  (the load error, the result block) has `space-2` above and below it on top of the question's `space-3` gap.
-- Practice working surface (A525-18): on `.step-layout[data-width="full"]` the page gutters are `space-4` (from
-  48rem `space-4` top, `space-6` sides and bottom) and the column-to-rail gap `space-6`; the rail is sticky
-  `space-4` from the window top with `space-4` above its content. `.step-main > .lesson-layout` is a bordered
-  `radius-xl` box on `background` filling the window under the header (`100vh - --topbar-height - space-10`, at
-  least 34rem); below the 30rem height breakpoint it grows with its content (the lesson layout's document mode).
-  Inside, the lesson pane's `.step-header` is `space-6` above the tabs, and the first child of a tab panel's
-  `.prose` has no top margin (the tab list keeps its own `space-6`). `.checks-panel` stacks the Проверки panel's
-  parts `space-4` apart on `--prose-measure`. The gated state (`section.gated`, from ADR-0015) drops
-  `data-width="full"` (page script), so its column takes the reading width; its Empty is start-aligned.
-- Frame page columns (A525-8): each frame page's `.column` carries its page class. `.dashboard` and `.catalog` set
-  the column gap to `space-10`, `.my-courses` keeps `space-8`. Dashboard: `.next-lesson` (`space-2` stack,
-  `.next-lesson-title` `text-xl` 600), `.course-summary` (wrapping row, `space-3` by `space-8`, its blocks at least
-  18rem), `.program` (modules `space-8` apart), `.program-module` (`space-3`), `.program-module-head` (`space-2`),
-  its `h3` `text-base` and its `.module-line` at most 20rem. Catalog: `.course-header` (`space-3`),
-  `.course-header-line` (at most 24rem, `space-2` above), `.modules` (`space-10`), `.module-section` (`space-3`,
-  its `h2` `text-xl`). Account: `.account-form` (`space-4` stack; a following form has a `border` rule and
-  `space-6` above it) and `.delete-field` (the delete AlertDialog's password Field, `space-4` below the
-  description). These rules are in `proto.css` so no page carries a `<style>` block of its own.
-- Prototype only: lesson-theory `#state-narrow` draws the form below `RAIL_BREAKPOINT` at any window width
-  (`html[data-active-state="narrow"]` rules in the prototype chrome section of `proto.css`); the app has no such
-  override.
-- The exam strip on a step page: `--quiz-sticky-top` stays 0 (the document scrolls and the header is not sticky),
-  so the strip sticks at the window top and its `scroll-margin-top` rule (Exam screen) keeps a focused question
-  clear of it; an open "Задание" block above the exam scrolls away under the strip like any content above it.
-- Step end "Далее" (`.step-end-nav`, orchestrator decision in judge_ux round 1): below `RAIL_BREAKPOINT` a second
-  "Далее" is the last child of `main`, so a learner at the end of a long text or review goes on without scrolling
-  back to the step header. A `div` (no landmark, no heading): a `border` rule, `space-10` above, `space-6` inside,
-  the button start-aligned, a gated reason `space-2` under it. From `RAIL_BREAKPOINT` `.step-layout .step-end-nav`
-  is `display: none`, as `.step-header-nav` (the sticky rail's "Далее" is in view). Its Button is a copy of the
-  first button of `.step-header-nav` in the same state: the same href, the same variant (rule below), the same
-  gated form with its R1 reason (its own `id` for `aria-describedby`), "Открыть курс" on the last step. Where:
-  theory, after "Источники" (the end of `.theory-text`); quiz, after the review list or after the result block (a
-  failed attempt's result on question Q's view, a pass, a closing failure), never while a question with no result
-  is shown (there "Следующий вопрос" or "Отправить ответы" is the step's action at the end of the view and the
-  header's "Далее" is a short scroll up). Not on practice: its working surface is a box of the window's
-  height (`100vh` minus the header, "Practice working surface" above), so the page does not scroll the step header
-  away; the text scrolls inside the lesson pane, and a "Далее" at the end of a tab panel would be the end of one
-  tab, not of the step. lesson-theory `#state-narrow` shows it at any width, as `.step-header-nav`.
-- "Далее" (`.rail-next`, the first button of `.step-header-nav`, and `.step-end-nav`): a link Button with the lucide `arrow-right`
-  icon after the word. Default variant where it is the page's primary action (`ia.md` Navigation model: the theory
-  step; the quiz step after a pass or the closing failure); `data-variant="outline"` on the quiz step while the
-  quiz is open and on the practice step, so "Следующий вопрос", "Отправить ответы", "Пройти заново" or
-  "Проверить" stays the one default Button in view and "Далее" is visibly secondary to it. "Открыть курс"
-  (the last step of the course) takes the same place and look, with no icon. Gated (from ADR-0015): `role="link"`,
-  `tabindex="0"`, no `href`, `aria-disabled="true"`, the R1 `p.disabled-reason` right after it, tied by
-  `aria-describedby` ("Практика откроется, когда квиз будет пройден или закрыт"); the disabled Button look.
-- Step header (A525-16): `.step-header` items `space-3` apart, `space-8` above the content: the breadcrumb (every
-  crumb a link), the h1 `.step-title` (`tabindex="-1"`, the focus target of a step change; `text-2xl`, `text-3xl`
-  from 48rem; the same words as the `<title>`), `.step-header-nav`, then on the theory step `.step-meta` ("около
-  N мин") and the closed "Чему научитесь". No lesson type, no lesson status.
-- The two Sheets ("The two Sheets"): `dialog.sheet`, left for "Меню", `data-side="right"` for "Уроки модуля";
-  named by `.sheet-title`, which repeats the button's text; the first link takes focus on open; Esc, "Закрыть"
-  or the scrim close it onto its button; a press of a link closes it at the press. "Уроки модуля" holds the
-  module line and the list, not "Далее" (it is next to the button that opened the Sheet).
-- Module and course lines ("Module and course lines", E5): `.course-line` is the course figure: `p` (`text-sm`,
-  `foreground`) labelling the course bar (`role="progressbar"`, `aria-labelledby` the `p`, `aria-valuemin="0"`,
-  `aria-valuemax` M, `aria-valuenow` N, `aria-valuetext` "N из M"); first run "Пока нет пройденных уроков" with
-  the bar at 0; "Платформа пока не проверяет ни один урок курса" and "В курсе пока нет готовых уроков" as one
-  muted `p` with no bar; "Прогресс недоступен" as `p.icon-note` with the `info` icon. `.module-line` is muted
-  `text-sm`: `p` "N из M уроков", the `aria-hidden` bar (`space-1-5` tall), then the module row caption `p` when it
-  applies; the caption alone for a module with no counted lesson; "Уроки модуля готовятся" alone (program only).
-- Lesson line (course page F33.2, dashboard program F32.2): `a.item.lesson-line` in an `.item-group`: the lesson
-  status icon, `.item-content` (`.item-title` "NN. Title", `.item-description` "около N мин"), `.item-actions` with
-  the Badge "Следующий урок" on the next lesson and `.lesson-status` holding the status label; an `.item-note`
-  ("Сначала пройдите: ...") after the link in the same `li` starts under the title.
-- my-courses table (F31): `.table-container > table.table`, `th scope="col"` "Курс" and "Прогресс"; a row holds
-  the course name as a link and a `.course-line` (at least 9rem wide, so the bar keeps a readable length); a course
-  that cannot be read: the name as plain text, no link, and one muted `p` "Не удалось загрузить курс", `text-sm`, no
-  bar (F31 error states).
-- "Задание" on the quiz step (A525-17): `div.task-block` (no landmark), after the step header and before the
-  quiz's own heading (the quiz check title `h2`), so the question headings do not nest under the task:
-
-  ```html
-  <div class="task-block">
-    <h2><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible
-      aria-expanded="true" aria-controls="task-body">Задание</button></h2>
-    <div class="prose task-block-body" id="task-body"><!-- task.md without its first heading --></div>
-  </div>
-  ```
-
-  A bordered block (`radius-xl`, no fill, so inline code and code blocks keep their `muted` surface), padding
-  `space-3` / `space-6` (`space-4` sides below 30rem). The trigger is the block's title (`text-lg` 600). task.md's
-  first heading ("# Задание: ...") is not rendered: the button already says "Задание" and the step h1 names the
-  lesson, so the name "Задание" shows once. Its other headings render one level under the block's `h2` (`##`
-  as `h3`, `###` as `h4`), all at `text-base` 600. Folded, the block keeps its heading row; it returns as the
-  learner left it when question 1 is shown again (page script).
-- The idle warning and the idle stop line (F36 time limits, E2): the page-status container of `.notifications`.
-  The warning as before (default Alert, `info` icon, "Продолжить работу" default sm). On the theory and quiz steps
-  the stop replaces the container's content: a default Alert with the `muted` (dotted ring) icon, the environment
-  status bar's icon for "Окружение остановлено", the title "Окружение остановлено. Файлы в рабочей папке
-  сохранены." and `.alert-actions` holding `a.button` "Открыть практику", secondary sm (as every in-Alert action but
-  the warning's time-critical "Продолжить работу"). No new class. The page sets the text first, then moves focus
-  to the link when focus was in the warning; the line leaves with the page and a new warning replaces it.
+- Frame page: `.app[data-shell="frame"]` > header, "Уведомления", `.frame` > `nav.sidebar` (from 64rem), `main.page` >
+  `.column`. DOM order is the `F6` order. The sidebar `nav` is named by its title "Моё обучение".
+- Step page: `.app[data-shell="step"]` > header, "Уведомления", `.step-layout` > `main.step-main`, `nav.rail`. The
+  column is centred in what the rail leaves; the rail is flush right, right under the header, sticky.
+- Rail, in order: `.rail-next`; the `.rail-row` "Навигация по модулю"; a separator; `.rail-progress`; `.rail-own` with
+  the step's own controls. "Далее" is the filled Button and an open link on every step, never disabled.
+  A disabled own control (exam mode, practice while the environment is down) stands with its `p.disabled-reason` in
+  `.rail-reason`. The check icon and ", пройден" only for a passed lesson.
+- Below `RAIL_BREAKPOINT` `proto.js` moves `.rail-body` into `.rail-slot`, the first child of `main` (after a hidden h1);
+  the app renders the one place. `.step-end-nav` (theory; quiz after the review or a result, never while a question
+  with no result is shown) is drawn only there.
+- Quiz: `.quiz-step` holds the `.task-block` (a lesson with no practice), then `[data-quiz]`. A question:
+  `.question-progress` (heading and bar, no card), `.quiz-prompt` (hint line, prompt), plain options, "Проверить",
+  `.explanation`. The question is an h2 under the page's h1 and the group is named by the prompt. After the check the
+  same button carries the verdict and goes on. `.quiz-result` (`role="group"`, `tabindex="-1"`, an h2 and one line) replaces
+  the question and is the only place with the threshold: no rules line, no attempts left. After a pass the review follows
+  ("Exam screen" below, "Review options"). "Пройти заново" is always active. Exam mode ("Exam screen" below) keeps its
+  limit, its closing and its rules text.
+- Practice: `.app[data-shell="step"][data-layout="workspace"]`. From 64rem one window high and `.workspace` is a grid:
+  tree, centre in two rows, tool strip; 1px separators, no card, no gutters; each `.workspace-panel` scrolls by itself.
+  Under a height of 30rem the page scrolls. Below 64rem: the strip as a row, "Урок", "Окружение", the page scrolls; the
+  tree is in the Sheet "Файлы". `.workspace-line` is the one-line status at the top of a region.
+- Low window (`max-height: 30rem`, 400 % zoom, WCAG 1.4.10): every overlay scrolls as a whole, never a strip inside it;
+  the exam strip does not stick; below 64rem the "Клавиши" panel scrolls with the page. The sidebar (from 64rem) and the
+  rail (from 80rem) stay sticky: columns of their own beside the text, they cover nothing and scroll by themselves.
+- Dashboard: `.lead-cards` with one or two `.lead` (card, then its bar), then `section.program`. The course page: the
+  same `.program` without the `.program-group` h3. A module link `#<module>` targets the module's button, or its
+  title with `tabindex="-1"` when it has none.
+- Course line `.course-line` (my-courses, the course page): the `p` labels the bar (`role="progressbar"`,
+  `aria-valuetext` "N из M"); a course with no counted or no visible lesson has the muted `p` alone; "Прогресс
+  недоступен" is a `p.icon-note`.
+- my-courses table (F31): `.table-container > table.table`; a course that cannot be read is plain text and the muted
+  "Не удалось загрузить курс".
+- "Задание" on the quiz step (A525-17): `div.task-block` > h2 with the Collapsible trigger, open on load, and
+  `.prose.task-block-body`; its headings start at h3.
+- The idle warning and stop line stand in the page-status container of "Уведомления"; while the theory dialog is open,
+  in its `.dialog-notice`.
+- `.account-form` (`space-4` stack, a rule between two forms) and `.delete-field` are the account page's.
 
 ### Exam screen (#517)
 
@@ -1026,9 +838,13 @@ and the clock, a footer bar with the actions, a compact navigator. `.quiz` is a 
 the cards tighten in a narrow pane at any window width. Markup contracts (ids are the page's; FLAG is the
 inline SVG below):
 
-From #525 the exam screen is the exam mode of the quiz step (a quiz of more than 12 questions, A525-6): unchanged
-except the renames of A525-7 ("Назад" to "Предыдущий вопрос", "Далее" to "Следующий вопрос", "К вопросу 1" to
-"Пройти заново", now in the result block) and the navigator, which stacks under the question at every width.
+From #525 the exam screen is the exam mode of the quiz step (a quiz of more than 12 questions, A525-6). Changed since
+#517: "Назад" is "Предыдущий вопрос" and "Далее" is "Следующий вопрос" (A525-7); the navigator stacks under the question
+at every width; "К вопросу 1" is "Пройти заново" and stands in the rail's `.rail-own`, not in the result block or the
+summary (A764-17). It is an outline sm Button that acts only after a failed send that does not close the quiz: it opens
+question 1 with the answers kept. Otherwise it is `aria-disabled` in `.rail-reason` with "Доступно после отправки
+ответов", "Квиз пройден" or "Квиз закрыт: попытки исчерпаны". The filled "Далее" of the rail stays an open link.
+The exam's result and review are drawn on the older `lesson` page and in the gallery, not on lesson-quiz.
 
 ```html
 <!-- Body: one column; the navigator follows .quiz-main (the #517 rail layout is retired) -->
@@ -1122,7 +938,7 @@ except the renames of A525-7 ("Назад" to "Предыдущий вопрос
 <section class="question-card" aria-labelledby="quiz-summary-heading">
   <div class="quiz-summary-head"><h3 id="quiz-summary-heading" tabindex="-1">Перед отправкой</h3><button class="button" type="button" data-variant="secondary" data-size="sm">Предыдущий вопрос</button></div>
   <div class="alert" data-variant="destructive" ...><ul class="alert-links" role="list"><li><button class="button" type="button" data-variant="link">Вопрос 5 из 35: выберите ответ</button></li></ul></div>
-  <div class="quiz-summary">...</div>
+  <div class="quiz-summary">...</div>   <!-- or <p class="icon-note"> with the success icon: "Все вопросы отвечены." -->
   <div class="quiz-summary-send"><!-- send error Alert, then the send button --></div>
 </section>
 ```
@@ -1141,14 +957,15 @@ always:
   clock group goes under the label, left-aligned (moved from the lesson page into `proto.css`).
   `data-sticky="true"`: `position: sticky` at `--quiz-sticky-top`, which counts from the scroll container's
   padding edge: 0 by default; a scroll area with top padding sets minus that padding (`.pane > .scroll-area`
-  -space-4, the lesson scroll area -space-6 below 1024px and -space-8 from 1024px), so the stuck strip sits flush at the
+  -space-4, the lesson scroll area -space-6 below 1024px and -space-8 from 1024px; both on the older `lesson` page, the
+  quiz step scrolls with the page and keeps 0), so the stuck strip sits flush at the
   scrollport top and no band of content shows above it; a page that scrolls under a fixed bar sets the bar's
   height. `z-index` 10, opaque `background`, `space-3` padding above and below and a
   1px `border` rule under it, so the question scrolls under it cleanly in both themes. While a visible strip is
   there (`:not([hidden])`, so review states with the strip hidden get no clearance), the rest of `.quiz-main`
   keeps `scroll-margin-top` of `max(0, --quiz-sticky-top)` plus 6rem (9.5rem in a quiz under 30rem), so a focused
   or linked target is never hidden under the strip (WCAG 2.4.11). Scroll margins count from the scrollport top,
-  where the strip sits, so a page needs no `scroll-padding-top` for it.
+  where the strip sits, so a page needs no `scroll-padding-top` for it. Under a height of 30rem it does not stick.
 - `.quiz-clock`: a `p`, plain text, not live, never `role="timer"` (unlike `.timer`, which is muted elapsed time
   beside a live container). A pill: `--control-height-sm` tall, `border` edge, `foreground` words, the digits in
   `.quiz-clock-time` (600), `tabular-nums`. `data-tone="warning"` (5 minutes left, and over): `warning` edge,
@@ -1160,7 +977,8 @@ always:
   `muted-foreground`; a verdict in it stays `foreground`), the first `.prose` (the prompt) is `text-lg`, the
   options start `space-2` lower. The review uses one `.question-card` per question (no footer).
 - `.quiz-footer`: a `border` rule, then "Отметить вопрос" (first in DOM and on the left) and `.quiz-footer-nav`
-  ("Предыдущий вопрос" secondary, "Следующий вопрос" / "К отправке" default) on the right; in a narrow panel the
+  ("Предыдущий вопрос" secondary, not rendered on question 1; "Следующий вопрос" default, "К отправке" in its place on
+  the last question) on the right; in a narrow panel the
   toggle takes the first row and the two buttons share the second row at equal width, or stack full width when the
   pair does not fit one row (320px).
 - Toggle (shadcn `Toggle`, outline): `--control-height`, `radius-md`, `text-sm` 500, `input` border, hover the
@@ -1202,7 +1020,7 @@ always:
   `space-2` bar, then a `.question-card` with the eyebrow (25 %), two `text-lg` prompt lines (the second 70 %),
   four option-card blocks (`space-4` padding twice plus one `text-base` line, `radius-lg`, `space-3` apart) and the
   `.quiz-footer` with two `--control-height` blocks. The quiz load status container keeps the words.
-- Review options: the option card frame on `li.review-option`. `data-verdict="correct"` (the option marked
+- Review options (both modes): the option card frame on `li.review-option`. `data-verdict="correct"` (the option marked
   "Верный ответ"): 2px `success` edge (5.640:1 / 9.503:1 on `background`) and a 6 % tint; `data-verdict="wrong"`
   (chosen, not correct): 2px `destructive` edge and a 6 % tint. The words and icons of the marks stay the cue;
   `foreground` on the tints 18.254:1 / 17.958:1 (success), 18.211:1 / 18.136:1 (destructive).
@@ -1210,54 +1028,15 @@ always:
   `ul.quiz-summary-list` `role="list"`, entries as link Buttons "Вопрос I из Q", wrapping, `space-1` / `space-4`).
   The summary view (moved from the lesson page's `<style>`): `.quiz-summary-head` puts the `h3` (`text-lg`) and
   "Предыдущий вопрос" on one wrapping row (`space-2` / `space-4`); `.quiz-summary-send` is a start-aligned column
-  `space-3` apart; a shown send error Alert stretches it while its button keeps its own width. From #525 the
-  summary has no `.quiz-summary-retry`: the line "Измените ответы перед новой отправкой: те же ответы потратят
-  ещё одну попытку." and "Пройти заново" are in the result block in both modes (A525-7, E8; "Ordinary mode"
-  below), "Пройти заново" the default Button while shown and "Отправить ответы" secondary meanwhile. In the navigator "К отправке" takes `aria-current="step"` and `tabindex="0"` while the
+  `space-3` apart; a shown send error Alert stretches it while its button keeps its own width. The
+  summary has no retry line and no "Пройти заново": the line is in the result block, the button in the rail (A764-17).
+  While the failed result shows, "Отправить ответы" is secondary and "Все вопросы отвечены." has no success icon, because
+  the next step is to change answers; `main` then has no filled button. In the navigator "К отправке" takes `aria-current="step"` and `tabindex="0"` while the
   summary is shown and draws the current square's ring (2px `foreground` 2px outside, weight 600).
-- Reading view: `.tabs-list[data-variant="line"]` for "Разделы урока" (shadcn line variant: no track, a 1px
+- Reading view (older `lesson` page only): `.tabs-list[data-variant="line"]` for "Разделы урока" (shadcn line variant: no track, a 1px
   `border` rule, a 2px `foreground` bar under the selected trigger, triggers `space-6` apart and `space-6` above
   the panel); `.lesson-header` items `space-3` apart, `space-6` below it; the lesson pane scroll area pads
   `space-6` at the top, `space-4` at the sides below 1024px and `space-8` on every side from 1024px; prose list items `space-2` apart.
-
-### Ordinary mode of the quiz step (#525)
-
-`frame-and-steps.md` A525-6 and A525-7: a quiz of at most 12 questions, one question per screen, the exam
-screen's card and footer without the exam's tools (no strip, no navigator, no flag, no pre-send summary, no
-clock).
-
-```html
-<div class="question-card">
-  <div class="question" data-anchor-block>
-    <div class="question-progress">
-      <h3 id="q-heading" tabindex="-1">Вопрос 2 из 6</h3>
-      <div class="progress" data-size="thin" aria-hidden="true" style="--progress-value: 33.33%"><span class="progress-indicator"></span></div>
-    </div>
-    <div class="prose" id="q-prompt">...</div>
-    <div class="choice-group" role="radiogroup" aria-labelledby="q-heading" aria-describedby="q-prompt">...</div>
-  </div>
-  <div class="quiz-footer">
-    <div class="quiz-footer-nav">
-      <button class="button" type="button" data-variant="secondary">Предыдущий вопрос</button> <!-- not on question 1 -->
-      <button class="button" type="button">Следующий вопрос</button>                            <!-- "Отправить ответы" on question Q -->
-    </div>
-  </div>
-</div>
-```
-
-- `.question-progress`: the heading "Вопрос I из Q" (`text-sm` 600, tabular figures, `tabindex="-1"`: "Следующий
-  вопрос" and "Предыдущий вопрос" move focus to it) above the thin bar, `space-2` apart. The thin bar
-  (`.progress[data-size="thin"]`) is `space-1` tall with no border on the `muted` track and the `primary`
-  indicator; it is `aria-hidden`, because the heading says both numbers. It is the accent's progress use on the
-  quiz step; the default Button is its primary-action use.
-- The footer holds `.quiz-footer-nav` only: "Предыдущий вопрос" secondary, then the one default Button
-  ("Следующий вопрос", or "Отправить ответы" on question Q). On question 1 "Предыдущий вопрос" is not rendered.
-- Result block (both modes, A525-7, E8): after a failed send that does not close the quiz the failed Alert
-  (`role="group"`, `tabindex="-1"`, the focus target) shows above the card with the retry line "Измените ответы
-  перед новой отправкой: те же ответы потратят ещё одну попытку." as a second `.alert-description` (in its
-  `aria-describedby`) and `.alert-actions` holding "Пройти заново", the default Button: it shows question 1
-  with the answers kept. While it shows, "Отправить ответы" on question Q is secondary, so one default Button
-  is in view. Markup: gallery "Composition: quiz result block" and "Composition: ordinary quiz, question view".
 
 ### Scrollable code
 
@@ -1297,6 +1076,26 @@ scroll" and `design/flows/quiz.md` "Question block".
 ## proto.js API
 
 All behaviour is delegated on `document`; no per-page script is needed.
+
+- **Icons (#764).** `<i data-icon="play"></i>` becomes an `aria-hidden` `svg.icon` at start, in templates too; `class`
+  and `data-state` are kept. The names are the keys of `ICONS` in `proto.js` (lucide); an unknown one is a console error.
+- **One place by width (#764).** `[data-moves="<name>"][data-below="64rem|80rem"]` moves into the
+  `[data-moves-to="<name>"]` of its `.app` below that width and back above it, so there is one copy and one set of ids.
+- **Workspace (#764).** `data-toggle-region="files|env"` (a toggle; "files" opens `data-narrow-dialog` below 64rem); a
+  `.workspace-line` with a button in a state opens a hidden bottom panel. `role="toolbar"`: one Tab stop, arrows by
+  `aria-orientation`, Home, End. `role="tree"`: arrows, Home, End, Enter; `data-opens-tab="<tab id>"` on a file opens its
+  tab and focuses the editor. `.file-tab`: Delete or `.file-tab-close` closes; put `data-state` on the `.file-tab`.
+  A closed tab stays in the page with `hidden data-closed` (so may a tab closed from the start): `data-opens-tab`
+  shows it again, and so does a state change if the tab has `data-state`. `[data-tree-count]` in `.tree-field` gets the search result, "Найдено: N".
+  `data-tree-tool`: new file and folder, both searches. `.code-editor-text`: line numbers, Tab indents, `[data-unsaved]`
+  in the tab shows for a second after a key. `data-popover` with `aria-expanded` and `aria-controls` opens a `.popover`; Esc or a
+  press outside closes. `data-region-focus="<selector>"`: the `F6` landing when it is not the region's first control.
+- **Quiz (#764).** `[data-quiz]` with `data-need` (K), `data-quiz-views="right:1=b! wrong:1=a! question:1"` (per state:
+  question number, `=` chosen values separated by commas, `!` checked), `data-passed-state`, `data-failed-state`,
+  `data-passed-focus`, `data-failed-focus`; one `[data-quiz-status]`; each `[data-quiz-question]` has `data-answer`
+  (values separated by spaces), a `[data-quiz-check]` and a hidden `[data-quiz-explanation]`. "Пройти заново" is
+  `data-goto-state="question"` with `data-focus`: `question:1` is question 1 with nothing chosen (the view of a state not
+  in the list too), so it starts over mid-attempt, during a check and after a pass.
 
 - **Theme.** `<button data-theme-toggle aria-pressed="false">` toggles `.dark` on `<html>` and sets
   `aria-pressed` on every theme toggle of the page to match (the header's "Тёмное оформление"). `<html
@@ -1379,8 +1178,7 @@ All behaviour is delegated on `document`; no per-page script is needed.
 - **Simulated outcome ("go to state and focus").** The one API for a control that fakes its result
   ("Повторить", "Проверить", "Продолжить работу", "Запустить снова", a menu item, a dialog button):
   `data-goto-state="<name>"` plus `data-focus="<selector>"`. On click proto.js pushes `#state-<name>` as a
-  new history entry (`proto.js:844`; Back returns to the previous state as a history move, "History
-  moves" below), shows the state, then
+  new history entry, shows the state, then
   focuses `data-focus` (a target that cannot take focus gets `tabindex="-1"`). It runs after the menu or
   dialog has closed, and a dialog does not return focus to its opener over it. `aria-disabled` controls
   do nothing (R1). `data-goto-focus` and `data-focus-after` are not read by proto.js: pages use
@@ -1393,7 +1191,8 @@ All behaviour is delegated on `document`; no per-page script is needed.
   aria-label="Граница панелей" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"
   data-presets="50 35 65">`; a press that moves less than 4px cycles the presets, a longer one drags;
   Left/Right 5 %, Home/End to min/max, Enter cycles. After a free drag the next click goes to the first
-  preset (50 %). It sets `--split-left` on the layout.
+  preset (50 %). It sets `--split-left` on the layout. `.workspace-split[data-split]` (#764) is the same control; for
+  `"env"` the axis is vertical and Up grows the bottom panel.
 - **Region cycle (R3).** Mark every region root `data-region` in `F6` order (top bar `header`,
   notifications wrapper, the two panes, the check bar; on other pages `main`). `F6` / Shift+`F6` and
   Ctrl+Shift+. / Ctrl+Shift+, (`KeyboardEvent.code` `Period` / `Comma`) are caught in the capture phase;
@@ -1405,13 +1204,12 @@ All behaviour is delegated on `document`; no per-page script is needed.
   inventory); items `role="menuitem"` or
   `role="menuitemcheckbox" aria-checked`; an item with `data-dialog-open="<id>"` opens that dialog and
   returns focus to the trigger on close.
-- **Sheet (#525).** `<dialog class="sheet" id aria-labelledby="<title id>">` (`data-side="right"` for the right
-  side); its trigger carries `data-dialog-open="<id>"`, `aria-haspopup="dialog"`, `aria-expanded="false"` and
-  `aria-controls="<id>"`. It opens modal as an AlertDialog does (initial focus on `[autofocus]`, else the first
-  focusable element, which is the first link: the close button is last in DOM); the trigger's `aria-expanded`
+- **Sheet (#525).** `<dialog class="sheet" id aria-labelledby="<title id>">`; its trigger carries `data-dialog-open="<id>"`, `aria-haspopup="dialog"`, `aria-expanded="false"` and
+  `aria-controls="<id>"`. It opens modal as an AlertDialog does (initial focus on the rendered `[autofocus]`; else, in a
+  module dialog, its first lesson link; else the first focusable element, in a Sheet the first link); the trigger's `aria-expanded`
   turns `true` while it is open and back to `false` on close; Esc, `data-dialog-close` ("Закрыть") and a press on
   the scrim (a click on the `dialog` element outside its box) close it, and focus returns to the trigger. A press
-  of any link inside it closes it at the press and the link proceeds (`frame-and-steps.md` "The two Sheets"); in
+  of any link inside it (the #764 `dialog.dialog` too) closes it at the press and the link proceeds (`frame-and-steps.md` "The two Sheets"); in
   the app the link's navigation closes it. F6 is off while it is open (the region cycle is off under any dialog).
 - **AlertDialog.** `<dialog class="alert-dialog" role="alertdialog" id>`; open with
   `data-dialog-open="<id>"`, close with `data-dialog-close`; initial focus on `[autofocus]`. On close focus
@@ -1428,30 +1226,32 @@ All behaviour is delegated on `document`; no per-page script is needed.
   fallback. Focus a page moved itself in `proto:statechange`, or focus still on a rendered control, stays.
   `data-goto-state` does not repair: its `data-focus` names the target (A69-19, `ia.md` R2).
 - **History moves.** Back, Forward and a typed hash are handled on `popstate` and on `hashchange`
-  (`proto.js:1058-1086`): Back or Forward between two entries whose query differs as well as the hash (the
+ : Back or Forward between two entries whose query differs as well as the hash (the
   lesson writes `?tab=` with `replaceState`) fires `popstate` and no `hashchange`. A move that fires both is
   handled once, by `popstate`, which comes first: the following `hashchange` is skipped when the hash and
   `history.state.protoEntry` are still the ones `popstate` saw. A `#state-` hash or no hash shows that
   state (focus return below, else the background focus repair); any other hash is an in-page anchor and
   leaves the state as it is.
 - **Back focus.** `data-goto-state` remembers, for the history entry it leaves, the control that was
-  activated (`proto.js:325-347`, `:843`); Back (or Forward) to that entry focuses it while it is rendered,
-  else the background focus repair applies (`proto.js:250-252`). A remembered control inside a dialog is
+  activated; Back (or Forward) to that entry focuses it while it is rendered,
+  else the background focus repair applies. A remembered control inside a dialog is
   not the target: the dialog's initial control is (`[autofocus]`, else its first focusable). A remembered
   control that is no longer in the document (a clone of a live container's template, as "Открыть квиз" in
   the quiz notice, which the next state change replaced) is found again by its `id`, so the template the
   returned-to state renders repeats that `id` (the quiz notice's templates all use `open-quiz`); a control
-  without an `id` gets the background focus repair (`proto.js:255-268`). Prototype only: the app pushes
+  without an `id` gets the background focus repair. Prototype only: the app pushes
   no history entry per action. Entries are marked in `history.state.protoEntry`; a page that calls
   `history.replaceState` passes `history.state` on to keep it, or Back focus loses the entry.
 - **Collapsible.** `data-collapsible aria-expanded aria-controls`, optional `data-label-collapsed` /
   `data-label-expanded` (text goes into `[data-collapsible-label]` or the button).
 - **Tooltip.** Wrap in `.tooltip-anchor`; trigger `data-tooltip="<tip id>" aria-describedby="<tip id>"`;
   `<span class="tooltip" role="tooltip" id>`; the anchor may itself be the trigger. Hover and keyboard
-  focus (`:focus-visible`) open it, it stays while hovered, a press on the trigger closes it, Esc closes; leaving the anchor with the pointer
+  focus (`:focus-visible`) open it, it stays while hovered, a press on the trigger closes it. The first Esc closes only the tip, focus not moved; the next one the dialog, Sheet, menu or panel around it. Leaving the anchor with the pointer
   closes it unless the trigger has keyboard focus (a click's focus does not pin it). A transparent
   `.tooltip::before` bridge covers the `space-2` gap on the tip's side, so the pointer can travel from the
-  trigger onto the tip without the tip closing (WCAG 1.4.13; traced on the split handle).
+  trigger onto the tip without the tip closing (WCAG 1.4.13; traced on the split handle). An open tip with no room
+  on its side takes the opposite one, then stands below, and slides along the trigger until it is 4px inside the window and
+  every scrolling box around it, up to its Sheet or dialog (#764; Radix collision handling in the app).
 - **R1.** Any click on `[aria-disabled="true"]` is swallowed in the capture phase. For a radio or checkbox
   inside `[aria-disabled="true"]` (itself or its group: the quiz answers while sending) Space and the arrow
   keys are cancelled too, in the capture phase: the click capture alone keeps the checked state (a
@@ -1469,7 +1269,8 @@ All behaviour is delegated on `document`; no per-page script is needed.
 - **Toggle, ToggleGroup, navigator (#517).** A click on a `.toggle[aria-pressed]` flips `aria-pressed`; a click
   on a `.toggle-group > .toggle` sets `aria-checked="true"` on it and `"false"` on its siblings. In a
   `.toggle-group` and a `.quiz-nav-grid` the arrow keys, Home and End move focus between the direct child
-  buttons and move `tabindex="0"` with it (one Tab stop); in a ToggleGroup the move also selects. Page
+  buttons and move `tabindex="0"` with it (one Tab stop); neither selects: Enter or Space does, as
+  in Radix (`quiz.md` "Review list (#517)"). Page
   scripts own what a navigator button shows (the view and `aria-current`).
 - **Copy.** `data-copy="<selector>"` copies that element's text; on denial the label becomes
   `data-copy-denied`.
@@ -1477,8 +1278,8 @@ All behaviour is delegated on `document`; no per-page script is needed.
   equals the step h1; a state may show another h1, as lesson-theory `#state-last-lesson`): set after the first state and
   one frame after every `proto:statechange`. A page opened with `?arrive=step` (a step link) focuses the shown h1
   after load, the step change's arrival move. A primary click (no modifier key, no `target`) on an `a[href]`
-  with `?arrive=step` whose URL equals the current one except the hash (the rail's or the "Уроки модуля" Sheet's
-  current step, the lesson crumb, pointing at a `#state-` of this page) would only move the fragment, so
+  with `?arrive=step` whose URL equals the current one except the hash (a module dialog link
+  to the step shown) would only move the fragment, so
   proto.js does the arrival in place: it cancels the navigation, pushes the link's URL as a new history entry
   when it differs from the current one (Back returns through popstate), shows the state the hash names (no hash:
   the default state), sets `<title>`, scrolls the window to the top and focuses the shown `h1.step-title`. From
@@ -1733,39 +1534,60 @@ track border, so the fill pairs are extra cues, all above 3:1.
 --warning on --secondary: oklch(0.8 0.15 80) on oklch(0.269 0 0): 7.960:1
 ```
 
-Frame, step pages and the header (#525), light then dark: the current nav row's text and its 2px start bar
-(`foreground` on `accent`, `sidebar-foreground` on `sidebar-accent`; 4.5:1 for the text, 3:1 for the bar), the
-sidebar rows on the `sidebar` surface, the global focus ring on the sidebar and on a current row (the custom
-sidebar uses `ring`, not `sidebar-ring`, as every other control does; 3:1), the `partial` status icon on
-`background` and on a hovered or current row (`accent`; 3:1 as an icon, its label carries the words), the thin
-quiz bar's indicator on its `muted` track (decorative and `aria-hidden`, recorded for the 3:1 of a bar), and the
-pressed header toggle's `input` edge: against the `background` outside it (3:1, the edge that marks the control)
-and against its own `muted` fill. The dark `input` on `muted`, 2.757:1, is the inner side only; the outer side
-passes and the toggle's state is also its name and the page's own theme, so it is not the only cue.
+Frame, step pages and the header, light then dark. The sidebar and every nav row lie on `background`: the text of a
+row, of a current row and its 2px start bar (`foreground` and `accent-foreground` on `accent`; 4.5:1 for text, 3:1
+for the bar), the icon of the sidebar title (`primary`, decorative), the focus ring beside a row and beside a current
+one (3:1), and the pressed header toggle's `input` edge: against the `background` outside it (3:1, the edge that marks
+the control) and against its own `muted` fill. The dark `input` on `muted`, 2.757:1, is the inner side only; the outer
+side passes and the toggle's state is also its name and the page's own theme, so it is not the only cue.
 
 ```
 ## :root
+--foreground on --background: oklch(0.145 0 0) on oklch(1 0 0): 19.798:1
 --foreground on --accent: oklch(0.145 0 0) on oklch(0.97 0 0): 18.160:1
---sidebar-foreground on --sidebar-accent: oklch(0.145 0 0) on oklch(0.97 0 0): 18.160:1
---sidebar-foreground on --sidebar: oklch(0.145 0 0) on oklch(0.985 0 0): 18.968:1
---ring on --sidebar: oklch(0.556 0 0) on oklch(0.985 0 0): 4.543:1
---ring on --sidebar-accent: oklch(0.556 0 0) on oklch(0.97 0 0): 4.349:1
+--accent-foreground on --accent: oklch(0.205 0 0) on oklch(0.97 0 0): 16.444:1
 --primary on --background: oklch(0.5 0.19 272) on oklch(1 0 0): 6.325:1
---primary on --accent: oklch(0.5 0.19 272) on oklch(0.97 0 0): 5.802:1
---primary on --muted: oklch(0.5 0.19 272) on oklch(0.97 0 0): 5.802:1
+--ring on --background: oklch(0.556 0 0) on oklch(1 0 0): 4.742:1
+--ring on --accent: oklch(0.556 0 0) on oklch(0.97 0 0): 4.349:1
 --input on --background: oklch(0.62 0 0) on oklch(1 0 0): 3.641:1
 --input on --muted: oklch(0.62 0 0) on oklch(0.97 0 0): 3.339:1
 ## .dark
+--foreground on --background: oklch(0.985 0 0) on oklch(0.145 0 0): 18.968:1
 --foreground on --accent: oklch(0.985 0 0) on oklch(0.269 0 0): 14.499:1
---sidebar-foreground on --sidebar-accent: oklch(0.985 0 0) on oklch(0.269 0 0): 14.499:1
---sidebar-foreground on --sidebar: oklch(0.985 0 0) on oklch(0.205 0 0): 17.176:1
---ring on --sidebar: oklch(0.708 0 0) on oklch(0.205 0 0): 6.939:1
---ring on --sidebar-accent: oklch(0.708 0 0) on oklch(0.269 0 0): 5.857:1
+--accent-foreground on --accent: oklch(0.985 0 0) on oklch(0.269 0 0): 14.499:1
 --primary on --background: oklch(0.7 0.13 272) on oklch(0.145 0 0): 7.247:1
---primary on --accent: oklch(0.7 0.13 272) on oklch(0.269 0 0): 5.539:1
---primary on --muted: oklch(0.7 0.13 272) on oklch(0.269 0 0): 5.539:1
+--ring on --background: oklch(0.708 0 0) on oklch(0.145 0 0): 7.663:1
+--ring on --accent: oklch(0.708 0 0) on oklch(0.269 0 0): 5.857:1
 --input on --background: oklch(0.52 0 0) on oklch(0.145 0 0): 3.606:1
 --input on --muted: oklch(0.52 0 0) on oklch(0.269 0 0): 2.757:1
+```
+
+Workspace, dots and verdicts (#764): the tool strip and the tree on `sidebar`, dots on `background` and on a hovered
+row, the selected tab's line against the `muted` tab list, verdict words on `background`.
+
+```
+## :root
+--input on --sidebar: oklch(0.62 0 0) on oklch(0.985 0 0): 3.488:1
+--primary on --sidebar: oklch(0.5 0.19 272) on oklch(0.985 0 0): 6.060:1
+--muted-foreground on --sidebar: oklch(0.53 0 0) on oklch(0.985 0 0): 5.031:1
+--foreground on --sidebar: oklch(0.145 0 0) on oklch(0.985 0 0): 18.968:1
+--ring on --sidebar: oklch(0.556 0 0) on oklch(0.985 0 0): 4.543:1
+--primary on --background: oklch(0.5 0.19 272) on oklch(1 0 0): 6.325:1
+--primary on --muted: oklch(0.5 0.19 272) on oklch(0.97 0 0): 5.802:1
+--destructive on --background: oklch(0.55 0.2 27.325) on oklch(1 0 0): 5.386:1
+--destructive on --accent: oklch(0.55 0.2 27.325) on oklch(0.97 0 0): 4.940:1
+--success on --background: oklch(0.5 0.13 150) on oklch(1 0 0): 5.640:1
+## .dark
+--input on --sidebar: oklch(0.52 0 0) on oklch(0.205 0 0): 3.266:1
+--primary on --sidebar: oklch(0.7 0.13 272) on oklch(0.205 0 0): 6.562:1
+--muted-foreground on --sidebar: oklch(0.708 0 0) on oklch(0.205 0 0): 6.939:1
+--foreground on --sidebar: oklch(0.985 0 0) on oklch(0.205 0 0): 17.176:1
+--ring on --sidebar: oklch(0.708 0 0) on oklch(0.205 0 0): 6.939:1
+--primary on --background: oklch(0.7 0.13 272) on oklch(0.145 0 0): 7.247:1
+--primary on --muted: oklch(0.7 0.13 272) on oklch(0.269 0 0): 5.539:1
+--destructive on --background: oklch(0.704 0.182 22.216) on oklch(0.145 0 0): 6.943:1
+--destructive on --accent: oklch(0.704 0.182 22.216) on oklch(0.269 0 0): 5.307:1
+--success on --background: oklch(0.75 0.17 150) on oklch(0.145 0 0): 9.503:1
 ```
 
 ## Validator output

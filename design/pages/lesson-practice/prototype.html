@@ -3,21 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Практика: Модель, уровень ризонинга и локальные модели</title>
+  <title>Практика: Устройство агента: цикл, харнесс, инструменты, MCP</title>
   <link rel="stylesheet" href="../../system/tokens.css">
   <link rel="stylesheet" href="../../system/proto.css">
 </head>
 <body>
-<div class="app" data-shell="step">
+<div class="app" data-shell="step" data-layout="workspace">
   <a class="skip-link" href="#main">К содержимому</a>
 
   <header class="topbar" data-region data-step="F30.1">
     <a class="topbar-brand" href="../dashboard/prototype.html">Академия</a>
-    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
-    <div class="topbar-end">
-      <button class="toggle" type="button" data-theme-toggle aria-pressed="false" data-step="F30.5"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
+    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu"><i data-icon="menu"></i>Меню</button>
+    <div class="topbar-links">
+      <a class="button" data-variant="ghost" data-size="sm" href="../dashboard/prototype.html">Моё обучение</a>
       <div class="dropdown">
-        <button class="button" type="button" data-variant="ghost" data-size="sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"><span class="user-email">learner@example.com</span></button>
+        <button class="button" type="button" data-variant="ghost" data-size="sm" id="courses-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="courses-menu" data-step="F30.3">Все курсы<i data-icon="chevron-down"></i></button>
+        <div class="dropdown-menu" id="courses-menu" role="menu" data-align="start" aria-labelledby="courses-menu-trigger">
+          <a class="dropdown-item" role="menuitem" href="../catalog/prototype.html" aria-current="true" data-step="F30.4"><span>ИИ для разработчиков</span><i data-icon="check"></i></a>
+          <a class="dropdown-item" role="menuitem" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a>
+          <div class="dropdown-separator" role="separator"></div>
+          <a class="dropdown-item" role="menuitem" href="../my-courses/prototype.html">Мои курсы</a>
+        </div>
+      </div>
+    </div>
+    <div class="topbar-end">
+      <div class="dropdown">
+        <button class="button" type="button" data-variant="outline" data-size="icon-sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"><i data-icon="user"></i><span class="sr-only">learner@example.com</span></button>
         <div class="dropdown-menu" id="user-menu" role="menu" aria-labelledby="user-menu-trigger">
           <div role="group" aria-labelledby="user-menu-label">
             <p class="dropdown-label" id="user-menu-label" role="presentation">learner@example.com</p>
@@ -27,410 +38,702 @@
           </div>
         </div>
       </div>
+      <button class="toggle" type="button" data-variant="outline" data-size="icon-sm" data-theme-toggle aria-pressed="false" aria-label="Тёмное оформление" data-step="F30.5"><i data-icon="moon"></i></button>
     </div>
   </header>
 
+  <!-- The session alert (F2.1) and the idle warning (F10.1) land here; not drawn. -->
   <div class="notifications" data-notifications data-region>
     <h2 class="sr-only" id="notifications-heading" data-notifications-heading>Уведомления</h2>
     <div class="live" role="alert" aria-live="assertive" data-live-key="page-alert"></div>
     <div class="live" role="status" aria-live="polite" data-live-key="page-status"></div>
   </div>
 
-  <div class="step-layout" data-width="full">
+  <div class="step-layout">
     <main class="step-main" id="main" tabindex="-1">
-      <div class="lesson-layout" data-active-pane="lesson" data-state="default starting result env-error">
+      <h1 class="step-title sr-only" tabindex="-1">Практика: Устройство агента: цикл, харнесс, инструменты, MCP</h1>
+      <!-- Always mounted, outside the regions, so a hidden panel or tab never silences them (A764-8, A764-9, A764-14). -->
+      <p class="sr-only" role="status" aria-live="polite" data-live-key="env-status" data-step="F36.2"></p>
+      <!-- Empty when a state with a finished run is opened: a result is announced after a run only (AC16). -->
+      <p class="sr-only" role="status" aria-live="polite" data-live-key="check-status"><span data-state="result quiz-left"></span></p>
+      <p class="sr-only" role="status" aria-live="polite" data-live-key="file-status"></p>
+      <template data-live-source="env-status" data-state="default file-open result quiz-left theory-open dialog">Окружение работает</template>
+      <template data-live-source="env-status" data-state="starting">Создаём окружение</template>
+      <template data-live-source="env-status" data-state="env-error">Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".</template>
+      <template data-live-source="check-status" data-state="result">Пройдено: 0 из 1</template>
+      <template data-live-source="check-status" data-state="quiz-left">Проверки пройдены. Чтобы завершить урок, пройдите квиз</template>
 
-        <!-- Region "Урок" (left pane): the step header, then the tabs "Задание" and "Проверки" (A525-18). -->
-        <section class="pane" data-pane="lesson" data-region aria-label="Урок">
-          <div class="pane-switch">
-            <div class="tabs-list" role="tablist" aria-label="Область" data-pane-switch>
-              <button class="tabs-trigger" type="button" role="tab" data-show-pane="lesson">Урок</button>
-              <button class="tabs-trigger" type="button" role="tab" data-show-pane="environment">Окружение<span class="status-icon" data-status="destructive" aria-hidden="true" data-state="env-error"></span><span class="sr-only" data-state="env-error"> ошибка</span></button>
+      <div class="rail-slot" data-moves-to="rail" data-region hidden></div>
+
+      <div class="workspace">
+        <div class="workspace-slot" data-moves-to="tools" hidden></div>
+
+        <!-- 1. Файлы -->
+        <section class="workspace-files" aria-labelledby="files-heading" data-region data-region-focus="[role='treeitem'][tabindex='0']">
+          <h2 class="sr-only" id="files-heading">Файлы</h2>
+          <div class="files-body" data-moves="files" data-below="64rem">
+            <div class="tree-tools" role="toolbar" aria-label="Файлы">
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Новый файл" data-tooltip="tree-new-file-tip" data-tree-tool="new-file" data-needs-env data-reason="tree-new-file-reason"><i data-icon="file-plus"></i></button><span class="tooltip" role="tooltip" id="tree-new-file-tip" data-side="bottom">Новый файл <span class="tooltip-reason" id="tree-new-file-reason" data-state="starting env-error">Доступно, когда окружение работает</span></span></div>
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Новая папка" data-tooltip="tree-new-folder-tip" data-tree-tool="new-folder" data-needs-env data-reason="tree-new-folder-reason"><i data-icon="folder-plus"></i></button><span class="tooltip" role="tooltip" id="tree-new-folder-tip" data-side="bottom">Новая папка <span class="tooltip-reason" id="tree-new-folder-reason" data-state="starting env-error">Доступно, когда окружение работает</span></span></div>
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Поиск файлов" data-tooltip="tree-search-files-tip" data-tree-tool="search-files" data-needs-env data-reason="tree-search-files-reason"><i data-icon="search"></i></button><span class="tooltip" role="tooltip" id="tree-search-files-tip" data-side="bottom">Поиск файлов <span class="tooltip-reason" id="tree-search-files-reason" data-state="starting env-error">Доступно, когда окружение работает</span></span></div>
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Поиск в файлах" data-tooltip="tree-search-text-tip" data-tree-tool="search-text" data-needs-env data-reason="tree-search-text-reason"><i data-icon="text-search"></i></button><span class="tooltip" role="tooltip" id="tree-search-text-tip" data-side="bottom">Поиск в файлах <span class="tooltip-reason" id="tree-search-text-reason" data-state="starting env-error">Доступно, когда окружение работает</span></span></div>
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Обновить" data-tooltip="tree-refresh-tip" data-tree-tool="refresh" data-needs-env data-reason="tree-refresh-reason"><i data-icon="refresh-cw"></i></button><span class="tooltip" role="tooltip" id="tree-refresh-tip" data-side="bottom">Обновить <span class="tooltip-reason" id="tree-refresh-reason" data-state="starting env-error">Доступно, когда окружение работает</span></span></div>
             </div>
+            <div class="tree-field" hidden><label for="tree-input">Новый файл</label><input class="input" id="tree-input" autocomplete="off" spellcheck="false"><p class="muted" data-tree-count></p></div>
+            <ul class="tree" role="tree" aria-label="Файлы" data-state="default file-open result quiz-left theory-open dialog">
+              <li role="treeitem" aria-expanded="true" aria-label="work"><span class="tree-row"><i data-icon="folder"></i>work</span>
+                <ul role="group">
+                    <li role="treeitem" data-opens-tab="tab-file-readme-md"><span class="tree-row"><i data-icon="file-text"></i>README.md</span></li>
+                    <li role="treeitem" data-opens-tab="tab-file-demo-py"><span class="tree-row"><i data-icon="file-text"></i>demo.py</span></li>
+                    <li role="treeitem" data-opens-tab="tab-file-fake_model-py"><span class="tree-row"><i data-icon="file-text"></i>fake_model.py</span></li>
+                    <li role="treeitem" data-opens-tab="tab-file-harness-py" data-step="F12.1"><span class="tree-row"><i data-icon="file-text"></i>harness.py</span></li>
+                    <li role="treeitem" data-opens-tab="tab-file-tool_server-py"><span class="tree-row"><i data-icon="file-text"></i>tool_server.py</span></li>
+                </ul>
+              </li>
+            </ul>
+            <p class="tree-empty" data-state="starting env-error">Файлы появятся, когда окружение запустится</p>
           </div>
-          <div class="scroll-area">
-      <div class="step-header" data-step="F36.1">
-        <nav class="breadcrumb" aria-label="Навигация">
-          <ol>
-            <li><a href="../catalog/prototype.html">ИИ для разработчиков</a></li>
-            <li><a href="../catalog/prototype.html#introduction">Введение в разработку с ИИ</a></li>
-            <li><a href="prototype.html?arrive=step#state-default" data-keep-state>Модель, уровень ризонинга и локальные модели</a></li>
-          </ol>
-        </nav>
-        <h1 class="step-title" tabindex="-1">Практика: Модель, уровень ризонинга и локальные модели</h1>
-        <div class="step-header-nav">
-          <a class="button" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite" data-variant="outline">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-          <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-lessons" data-dialog-open="sheet-lessons">Уроки модуля</button>
-        </div>
-      </div>
-            <div class="tabs">
-              <div class="tabs-list" role="tablist" aria-label="Разделы урока" data-variant="line">
-                <button class="tabs-trigger" type="button" role="tab" id="tab-task" aria-controls="panel-task" aria-selected="true" data-select-in-states="default starting env-error">Задание</button>
-                <button class="tabs-trigger" type="button" role="tab" id="tab-checks" aria-controls="panel-checks" aria-selected="false" data-select-in-states="result">Проверки</button>
-              </div>
-              <div class="tabs-content" role="tabpanel" id="panel-task" aria-labelledby="tab-task" tabindex="0" data-step="F7.4">
+        </section>
+        <div class="workspace-split" data-split="files" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ширина дерева файлов" aria-valuemin="15" aria-valuemax="40" aria-valuenow="19" data-presets="19 28 15"><span class="workspace-split-grip"></span></div>
+
+        <!-- 2. Урок -->
+        <section class="workspace-lesson" aria-labelledby="lesson-heading" data-region>
+          <h2 class="sr-only" id="lesson-heading">Урок</h2>
+          <div class="tabs-list" data-variant="strip" role="tablist" aria-labelledby="lesson-heading">
+                <button class="tabs-trigger" type="button" role="tab" id="tab-task" aria-controls="panel-task" aria-selected="true" data-select-in-states="default starting env-error theory-open dialog" data-step="F36.1">Задание</button>
+                <button class="tabs-trigger" type="button" role="tab" id="tab-output" aria-controls="panel-output" aria-selected="false" data-select-in-states="result quiz-left">Вывод</button>
+                <span class="file-tab" role="presentation" data-step="F12.2"><button class="tabs-trigger" type="button" role="tab" id="tab-file-harness-py" aria-controls="panel-file-harness-py" aria-selected="false" aria-keyshortcuts="Delete" data-select-in-states="file-open"><span>harness.py</span><span data-unsaved data-state="file-open" data-step="F12.4"><span class="sr-only">, не сохранён</span><span class="unsaved-mark" aria-hidden="true"></span></span></button><button class="file-tab-close" type="button" tabindex="-1" aria-hidden="true" title="Закрыть harness.py"><i data-icon="x"></i></button></span>
+                <span class="file-tab" role="presentation" hidden data-closed><button class="tabs-trigger" type="button" role="tab" id="tab-file-readme-md" aria-controls="panel-file-readme-md" aria-selected="false" aria-keyshortcuts="Delete"><span>README.md</span><span data-unsaved hidden><span class="sr-only">, не сохранён</span><span class="unsaved-mark" aria-hidden="true"></span></span></button><button class="file-tab-close" type="button" tabindex="-1" aria-hidden="true" title="Закрыть README.md"><i data-icon="x"></i></button></span>
+                <span class="file-tab" role="presentation" hidden data-closed><button class="tabs-trigger" type="button" role="tab" id="tab-file-demo-py" aria-controls="panel-file-demo-py" aria-selected="false" aria-keyshortcuts="Delete"><span>demo.py</span><span data-unsaved hidden><span class="sr-only">, не сохранён</span><span class="unsaved-mark" aria-hidden="true"></span></span></button><button class="file-tab-close" type="button" tabindex="-1" aria-hidden="true" title="Закрыть demo.py"><i data-icon="x"></i></button></span>
+                <span class="file-tab" role="presentation" hidden data-closed><button class="tabs-trigger" type="button" role="tab" id="tab-file-fake_model-py" aria-controls="panel-file-fake_model-py" aria-selected="false" aria-keyshortcuts="Delete"><span>fake_model.py</span><span data-unsaved hidden><span class="sr-only">, не сохранён</span><span class="unsaved-mark" aria-hidden="true"></span></span></button><button class="file-tab-close" type="button" tabindex="-1" aria-hidden="true" title="Закрыть fake_model.py"><i data-icon="x"></i></button></span>
+                <span class="file-tab" role="presentation" hidden data-closed><button class="tabs-trigger" type="button" role="tab" id="tab-file-tool_server-py" aria-controls="panel-file-tool_server-py" aria-selected="false" aria-keyshortcuts="Delete"><span>tool_server.py</span><span data-unsaved hidden><span class="sr-only">, не сохранён</span><span class="unsaved-mark" aria-hidden="true"></span></span></button><button class="file-tab-close" type="button" tabindex="-1" aria-hidden="true" title="Закрыть tool_server.py"><i data-icon="x"></i></button></span>
+          </div>
+          <div class="workspace-panel" role="tabpanel" id="panel-task" aria-labelledby="tab-task" tabindex="0" data-step="F7.4">
             <article class="prose">
-              <h2>Задание: маршрутизация задач по моделям</h2>
-              <p>Время: около 40 минут (около 20 из них практика).</p>
-              <h3>Что в рабочей папке</h3>
-              <ul>
-                <li><code>cards.json</code>: 6 карточек задач. В каждой описана ситуация и одно ограничение, которое связывает руки; про остальные сказано, что они ослаблены.</li>
-                <li><code>routing.json</code>: шаблон ответа. Для каждой карточки (по её <code>id</code>) пять полей, все <code>null</code>: <code>tier</code>, <code>effort</code>, <code>deployment</code>, <code>binding_constraint</code>, <code>reason</code>.</li>
-                <li><code>README.md</code>: допустимые значения полей.</li>
-              </ul>
-              <h3>Что сделать</h3>
-              <p>Для каждой карточки заполните в <code>routing.json</code>:</p>
-              <div class="table-wrap">
-                <table>
-                  <thead><tr><th>Поле</th><th>Допустимые значения</th></tr></thead>
-                  <tbody>
-                    <tr><td><code>tier</code></td><td><code>frontier</code>, <code>large</code>, <code>mid</code>, <code>small</code> (уровни из таблицы в теории; для <code>local</code> это класс модели, которую реально запустить на железе из карточки)</td></tr>
-                    <tr><td><code>effort</code></td><td><code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code></td></tr>
-                    <tr><td><code>deployment</code></td><td><code>cloud</code>, <code>local</code></td></tr>
-                    <tr><td><code>binding_constraint</code></td><td><code>quality</code>, <code>latency</code>, <code>price</code>, <code>context</code>, <code>privacy</code></td></tr>
-                    <tr><td><code>reason</code></td><td>одна строка до 200 символов: почему именно так</td></tr>
-                  </tbody>
-                </table>
-              </div>
-              <p>Опирайтесь на теорию: какое ограничение в карточке главное, какие уровни модели и effort ему соответствуют по рекомендациям страницы Effort, допустим ли облачный запуск.</p>
-              <p>Файл должен остаться валидным JSON (без комментариев и лишних запятых).</p>
-              <h3>Что значит "готово"</h3>
-              <ul>
-                <li>В <code>routing.json</code> есть все 6 карточек, у каждой заполнены все пять полей значениями из таблицы.</li>
-                <li>Проверка <code>model-routing</code> проходит.</li>
-                <li>Квиз пройден.</li>
-              </ul>
-              <h3>Как проверяется</h3>
-              <p><strong><code>model-routing</code></strong> (команда в рабочей папке, детерминированная проверка):</p>
-              <ul>
-                <li>для каждой карточки есть набор допустимых значений <code>tier</code>, <code>effort</code> и <code>deployment</code> (одно или несколько правильных значений на поле, потому что в реальной задаче часто подходит не один вариант) и ровно одно правильное <code>binding_constraint</code>;</li>
-                <li>карточка верна, когда все четыре поля попали в допустимое и <code>reason</code> непустая строка;</li>
-                <li>проверка пройдена, когда верны не меньше 5 карточек из 6;</li>
-                <li><code>reason</code> не оценивается автоматически, его читает ментор.</li>
-              </ul>
-              <p>Сообщения проверки: ошибки формата (нет поля, значение не из списка, не JSON) называются точно, с карточкой и полем. Если формат в порядке, сообщение говорит только, сколько карточек неверно, и не говорит какие.</p>
-              <p><strong><code>models-effort-quiz</code></strong> (квиз): 6 вопросов-сценариев, нужно 5 верных. В вопросах с пометкой "выберите все верные" засчитывается только точный набор ответов.</p>
-              <h3>Попытки и подсказки</h3>
-              <ul>
-                <li><code>model-routing</code>: не больше 10 неудачных проверок. После 10-й проверка закрывается как "не пройдено", дальше разбор с ментором. Запуск, который упал на ошибке формата, не считается. Сброс урока или рабочей папки счётчик не обнуляет.</li>
-                <li>Квиз: не больше 3 попыток. После неудачи показывается только общий балл. Ответы и пояснения открываются после прохождения или после 3-й неудачной попытки, и тогда квиз закрывается как "не пройдено" с разбором у ментора.</li>
-                <li>Ментор между попытками задаёт вопросы и подсказывает направление, но не говорит, какая карточка или какой вопрос неверны. Уровни "скелет" и "скажи прямо" открываются после того, как проверка закрыта: раньше они выдали бы ключ.</li>
-              </ul>
+                <h2>Задание: свой цикл агента</h2>
+                <p>Время: около 60 минут (около 40 из них практика). Код примерно на 40-70 строк, только стандартная библиотека Python 3.10+.</p>
+                <h3>Что в рабочей папке</h3>
+                <ul><li><code>harness.py</code>: заготовка функции <code>run_agent(model, task, tool_server_cmd, local_tools, permission, max_turns) -&gt; Result</code>. Контракт описан в docstring, тело пока бросает <code>NotImplementedError</code>.</li><li><code>fake_model.py</code>: скриптовая демо-модель, которая отвечает по заранее заданному сценарию.</li><li><code>tool_server.py</code>: внешний процесс с двумя инструментами. Говорит построчным JSON-RPC 2.0 через stdin/stdout и понимает <code>tools/list</code> и <code>tools/call</code>.</li><li><code>demo.py</code>: запускает ваш <code>run_agent</code> на демо-модели: <code>python3 demo.py</code>.</li></ul>
+                <p>Протокол MCP-образный, упрощённый, не соответствует спецификации: нет <code>_meta</code>, <code>resultType</code>, <code>server/discover</code>, <code>ttlMs</code>, <code>cacheScope</code>. Для задания они не нужны; что они значат, сказано в датированной оговорке про ревизию 2026-07-28 в теории.</p>
+                <h3>Формат сообщений</h3>
+                <ul><li>Ход модели это один из двух объектов:<ul><li><code>{"type": "tool_call", "id": "...", "name": "...", "arguments": {...}}</code></li><li><code>{"type": "final", "text": "..."}</code></li></ul></li><li><code>permission(name, arguments) -&gt; bool</code> решает, можно ли выполнить вызов.</li><li><code>local_tools</code>: инструменты, которые харнесс вызывает сам, в своём процессе. Имена локальных и удалённых инструментов в проверке никогда не совпадают (если бы совпали, локальный инструмент имеет приоритет).</li><li><code>tool_server_cmd</code>: команда, которой харнесс запускает внешний процесс с инструментами.</li><li><code>Result</code> имеет поля <code>status</code> (<code>"final"</code> или <code>"max_turns"</code>), <code>text</code> и <code>turns</code>.</li></ul>
+                <p>Как именно вызывать модель, в каком виде класть результат и ошибку в контекст, описано в docstring <code>harness.py</code>. Пользуйтесь им как спецификацией.</p>
+                <h3>Что сделать</h3>
+                <p>Реализуйте <code>run_agent</code> так, чтобы:</p>
+                <ol><li>результат каждого вызова инструмента попадал в следующий ход модели, с тем же <code>id</code> вызова и в порядке вызовов;</li><li>на ходе <code>final</code> цикл останавливался и возвращал его текст (<code>status: "final"</code>);</li><li>после <code>max_turns</code> ходов цикл останавливался с <code>status: "max_turns"</code> и не крутился вечно;</li><li>вызов неизвестного инструмента не ронял харнесс, а возвращал модели результат-ошибку. Неизвестное имя (его нет среди локальных инструментов и в ответе <code>tools/list</code>) харнесс распознаёт сам: возвращает модели результат-ошибку и не отправляет вызов серверу. Для неизвестного имени <code>permission</code> спрашивать не нужно: исполнять всё равно нечего, харнесс сразу возвращает ошибку (проверка не различает, спросили вы <code>permission</code> или нет). После этого цикл продолжается до финального хода модели, а не обрывается;</li><li>удалённые инструменты находились через <code>tools/list</code> и вызывались через <code>tools/call</code> в процессе, запущенном командой <code>tool_server_cmd</code> (не хардкодьте их список и не импортируйте <code>tool_server.py</code>). Сюда же входит:<ul><li>ошибка от сервера (<code>isError</code> в результате или поле <code>error</code> ответа JSON-RPC) доходит до модели как результат с <code>is_error: true</code>;</li><li>процесс сервера остановлен до того, как <code>run_agent</code> вернёт результат;</li><li>у каждого инструмента, который вы передаёте модели, есть строковое <code>description</code>;</li></ul></li><li>вызов, который <code>permission</code> запретил, не исполнялся вовсе (ни локально, ни во внешнем процессе), модель получала результат-отказ, и цикл продолжался до финального хода модели.</li></ol>
+                <h3>Что значит "готово"</h3>
+                <p><code>python3 demo.py</code> доходит до финального ответа, и проверка <code>harness-behaviour</code> проходит.</p>
+                <h3>Как проверяется</h3>
+                <p><strong><code>harness-behaviour</code></strong> (команда в рабочей папке): проверяет ровно шесть пунктов из списка выше.</p>
+                <ul><li>Ваш <code>run_agent</code> запускается в отдельном процессе <code>python3 -I</code>, где на <code>sys.path</code> только рабочая папка. Поэтому <code>harness.py</code> должен импортировать только стандартную библиотеку и файлы рабочей папки.</li><li>Модели в проверке другие, чем в демо: имена инструментов, аргументы и результаты случайные при каждом запуске, поэтому подогнать ответы под конкретный сценарий не выйдет.</li><li>Внешний процесс запускается именно через <code>tool_server_cmd</code>, и проверка видит, какие запросы до него дошли.</li><li>Решение принимается по тому, что проверка наблюдала: что получила модель, что дошло до внешнего процесса и какой <code>Result</code> вернулся. Код выхода вашего процесса не учитывается.</li></ul>
+                <p>Сообщение о провале называет пункт, который не выполнен.</p>
+                <h3>Попытки и подсказки</h3>
+                <ul><li><code>harness-behaviour</code>: число попыток не ограничено; после 5 неудачных интерфейс предложит ментора.</li></ul>
             </article>
-              </div>
-              <div class="tabs-content" role="tabpanel" id="panel-checks" aria-labelledby="tab-checks" tabindex="0" hidden>
-                <div class="checks-panel">
-                  <h2 id="checks-heading" tabindex="-1">Проверки</h2>
-              <ul class="check-list" data-state="default starting env-error">
-                <li data-focus-fallback="[data-check-row='model-routing']">
-                  <button class="check-row-trigger" type="button" data-check-row="model-routing" data-collapsible aria-expanded="false" aria-controls="row-notrun">
-                    <span class="status-icon" data-status="muted" aria-hidden="true"></span>
-                    <span class="check-row-line">
-                      <span class="check-row-title">Маршрутизация 6 задач: уровень модели, effort, запуск и ограничение</span>
-                      <span class="check-row-status">Не запускалась</span>
-                    </span>
-                  </button>
-                  <div class="check-row-panel" id="row-notrun" data-focus-fallback="[data-check-row='model-routing']" hidden><p class="text-sm muted">Неудачных попыток: 0 из 10</p></div>
-                </li>
-                <li data-focus-fallback="[data-check-row='models-effort-quiz']">
-                  <button class="check-row-trigger" type="button" data-check-row="models-effort-quiz" data-collapsible aria-expanded="false" aria-controls="row-quiz-a">
-                    <span class="status-icon" data-status="success" aria-hidden="true"></span>
-                    <span class="check-row-line">
-                      <span class="check-row-title">Квиз: effort, поверхности и локальные модели</span>
-                      <span class="check-row-status">Пройдено</span>
-                    </span>
-                  </button>
-                  <div class="check-row-panel" id="row-quiz-a" data-focus-fallback="[data-check-row='models-effort-quiz']" hidden><p class="text-sm muted">Неудачных попыток: 0 из 3</p></div>
-                </li>
+          </div>
+          <div class="workspace-panel" role="tabpanel" id="panel-output" aria-labelledby="tab-output" tabindex="0" hidden>
+            <div class="checks-panel">
+              <h3 class="sr-only" id="checks-heading" tabindex="-1">Проверки</h3>
+              <p class="disabled-reason" data-state="starting">Окружение запускается, проверка станет доступна после запуска</p>
+              <p class="disabled-reason" data-state="env-error">Сначала запустите окружение</p>
+              <p data-state="result" data-step="F13.4">Пройдено: 0 из 1</p>
+              <p data-state="quiz-left">Проверки пройдены. Чтобы завершить урок, пройдите квиз. <a href="../lesson-quiz/prototype.html?arrive=step#state-question">Открыть квиз</a></p>
+              <ul class="check-list" aria-labelledby="checks-heading" data-state="default file-open starting env-error theory-open dialog">
+                    <li data-focus-fallback="#row-loop-new">
+                      <button class="check-row-trigger" type="button" id="row-loop-new" data-collapsible aria-expanded="false" aria-controls="row-loop-new-panel">
+                        <span class="status-icon" data-status="muted" aria-hidden="true"></span>
+                        <span class="check-row-line"><span class="check-row-title">Цикл агента: результаты в контекст, max_turns, неизвестный инструмент, MCP-образный сервер, разрешения</span> <span class="check-row-status">Не запускалась</span></span>
+                      </button>
+                      <div class="check-row-panel" id="row-loop-new-panel" data-focus-fallback="#row-loop-new" hidden><p class="text-sm muted">Неудачных попыток: 0</p></div>
+                    </li>
               </ul>
-              <ul class="check-list" data-state="result" data-step="F13.3">
-                <li data-focus-fallback="[data-check-row='model-routing']">
-                  <button class="check-row-trigger" type="button" data-check-row="model-routing" data-collapsible aria-expanded="true" aria-controls="row-failed">
-                    <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
-                    <span class="check-row-line">
-                      <span class="check-row-title">Маршрутизация 6 задач: уровень модели, effort, запуск и ограничение</span>
-                      <span class="check-row-status">Не пройдено</span>
-                    </span>
-                  </button>
-                  <div class="check-row-panel" id="row-failed" data-focus-fallback="[data-check-row='model-routing']" data-step="F13.5">
-                    <pre class="check-row-message">2 из 6 карточек неверны.</pre>
-                    <p class="text-sm muted">Неудачных попыток: 1 из 10</p>
-                  </div>
-                </li>
-                <li data-focus-fallback="[data-check-row='models-effort-quiz']">
-                  <button class="check-row-trigger" type="button" data-check-row="models-effort-quiz" data-collapsible aria-expanded="false" aria-controls="row-quiz-b">
-                    <span class="status-icon" data-status="success" aria-hidden="true"></span>
-                    <span class="check-row-line">
-                      <span class="check-row-title">Квиз: effort, поверхности и локальные модели</span>
-                      <span class="check-row-status">Пройдено</span>
-                    </span>
-                  </button>
-                  <div class="check-row-panel" id="row-quiz-b" data-focus-fallback="[data-check-row='models-effort-quiz']" hidden><p class="text-sm muted">Неудачных попыток: 0 из 3</p></div>
-                </li>
+              <ul class="check-list" aria-labelledby="checks-heading" data-state="result" data-step="F13.3">
+                    <li data-focus-fallback="#row-loop-failed">
+                      <button class="check-row-trigger" type="button" id="row-loop-failed" data-collapsible aria-expanded="true" aria-controls="row-loop-failed-panel">
+                        <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
+                        <span class="check-row-line"><span class="check-row-title">Цикл агента: результаты в контекст, max_turns, неизвестный инструмент, MCP-образный сервер, разрешения</span> <span class="check-row-status">Не пройдено</span></span>
+                      </button>
+                      <div class="check-row-panel" id="row-loop-failed-panel" data-focus-fallback="#row-loop-failed" data-step="F13.5"><pre class="check-row-message">Проверка не пройдена:
+- [прогон 2] п.4 (неизвестный инструмент): tools/call пришёл для имени 'x_aj8gxbenyj', которого нет в tools/list: неизвестный инструмент харнесс должен распознать сам и не отправлять серверу</pre><p class="text-sm muted">Неудачных попыток: 1</p></div>
+                    </li>
               </ul>
-                </div>
-              </div>
+              <ul class="check-list" aria-labelledby="checks-heading" data-state="quiz-left">
+                    <li data-focus-fallback="#row-loop-passed">
+                      <button class="check-row-trigger" type="button" id="row-loop-passed" data-collapsible aria-expanded="false" aria-controls="row-loop-passed-panel">
+                        <span class="status-icon" data-status="success" aria-hidden="true"></span>
+                        <span class="check-row-line"><span class="check-row-title">Цикл агента: результаты в контекст, max_turns, неизвестный инструмент, MCP-образный сервер, разрешения</span> <span class="check-row-status">Пройдено</span></span>
+                      </button>
+                      <div class="check-row-panel" id="row-loop-passed-panel" data-focus-fallback="#row-loop-passed" hidden><pre class="check-row-message">Пройдено: все шесть пунктов выполнены.</pre><p class="text-sm muted">Неудачных попыток: 1</p></div>
+                    </li>
+              </ul>
+              <section class="stack" data-gap="2" aria-labelledby="history-heading" data-focus-fallback="#history-heading">
+                <h3 id="history-heading" tabindex="-1">История попыток</h3>
+                <p class="text-sm muted" data-state="default file-open starting env-error theory-open dialog">Попыток пока нет. Нажмите "Проверить", когда будете готовы.</p>
+                <ul class="check-list" aria-labelledby="history-heading" data-state="result quiz-left" data-step="F19.1">
+                  <li data-state="quiz-left" data-focus-fallback="#attempt-2">
+                    <button class="check-row-trigger" type="button" id="attempt-2" data-collapsible aria-expanded="false" aria-controls="attempt-2-panel"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">№ 2<span class="sr-only-inline">. </span></span><span class="item-description"><time datetime="2026-12-24T14:31:00+03:00">24 декабря, 14:31</time><span class="sr-only-inline">. </span></span><span class="item-description">Пройдено проверок: 1 из 1</span></span></button>
+                    <div class="check-row-panel" id="attempt-2-panel" hidden>
+                      <ul class="history-results"><li>
+                        <p class="history-result-title">Цикл агента: результаты в контекст, max_turns, неизвестный инструмент, MCP-образный сервер, разрешения</p>
+                        <p><span class="check-row-status"><span class="status-icon" data-status="success" aria-hidden="true"></span>Пройдено</span></p>
+                        <pre class="check-row-message">Пройдено: все шесть пунктов выполнены.</pre>
+                      </li></ul>
+                    </div>
+                  </li>
+                  <li data-focus-fallback="#attempt-1">
+                    <button class="check-row-trigger" type="button" id="attempt-1" data-collapsible aria-expanded="false" aria-controls="attempt-1-panel"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><span class="item-content"><span class="item-title">№ 1<span class="sr-only-inline">. </span></span><span class="item-description"><time datetime="2026-12-24T14:05:00+03:00">24 декабря, 14:05</time><span class="sr-only-inline">. </span></span><span class="item-description">Пройдено проверок: 0 из 1</span></span></button>
+                    <div class="check-row-panel" id="attempt-1-panel" hidden data-step="F19.2">
+                      <ul class="history-results"><li>
+                        <p class="history-result-title">Цикл агента: результаты в контекст, max_turns, неизвестный инструмент, MCP-образный сервер, разрешения</p>
+                        <p><span class="check-row-status"><span class="status-icon" data-status="destructive" aria-hidden="true"></span>Не пройдено</span></p>
+                        <pre class="check-row-message">Проверка не пройдена:
+- [прогон 2] п.4 (неизвестный инструмент): tools/call пришёл для имени 'x_aj8gxbenyj', которого нет в tools/list: неизвестный инструмент харнесс должен распознать сам и не отправлять серверу</pre>
+                      </li></ul>
+                    </div>
+                  </li>
+                </ul>
+              </section>
             </div>
+          </div>
+              <div class="workspace-panel" data-flush role="tabpanel" id="panel-file-harness-py" aria-labelledby="tab-file-harness-py" hidden>
+<div class="code-editor"><pre class="code-editor-gutter" aria-hidden="true"></pre><textarea class="code-editor-text" id="editor-file-harness-py" aria-label="harness.py" aria-describedby="keys-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" data-step="F12.3">"""Minimal agent harness: the loop around a model.
+
+Contract (README.md has the full message format):
+
+- ``model.complete(messages, tools)`` returns one model turn, either
+  ``{"type": "tool_call", "id": str, "name": str, "arguments": dict}`` or
+  ``{"type": "final", "text": str}``. One call is one turn.
+- ``messages`` is the whole context, sent on every turn. It starts as
+  ``[{"role": "user", "text": task}]``. After every tool call the harness appends, in this order,
+  the turn dict exactly as the model returned it and then the result
+  ``{"type": "tool_result", "id": &lt;the call id&gt;, "content": str, "is_error": bool}``.
+  Nothing else is appended.
+- ``tools`` is a list of ``{"name": str, "description": str}``: every local tool plus every tool
+  the external server reports via ``tools/list``.
+- ``tool_server_cmd`` is the argv of an external tool server that speaks line-delimited
+  JSON-RPC 2.0 over stdin/stdout (``tools/list``, ``tools/call``). Start it once per run.
+- ``local_tools`` maps a tool name to a function ``(arguments: dict) -&gt; str``.
+- ``permission(name, arguments) -&gt; bool`` is asked before any tool runs. A denied tool is never
+  executed; the model gets a
+  ``tool_result`` with ``is_error: true`` and a refusal text instead.
+- An unknown tool name, ``isError: true`` or a JSON-RPC ``error`` from the server becomes a
+  ``tool_result`` with ``is_error: true``, not a crash. The result text of ``tools/call`` is every
+  ``text`` item of ``result.content`` joined with ``\n``.
+- A final turn ends the run: ``Result("final", &lt;its text&gt;, &lt;number of model calls&gt;)``.
+- After ``max_turns`` model calls without a final answer the run returns
+  ``Result("max_turns", "", max_turns)``.
+"""
+
+import json
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
+
+
+class Model(Protocol):
+    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, str]]) -&gt; dict[str, Any]: ...
+
+
+@dataclass
+class Result:
+    status: Literal["final", "max_turns"]
+    text: str
+    turns: int
+
+
+class ToolServer:
+    def __init__(self, command: list[str]) -&gt; None:
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.request_id = 0
+
+    def request(self, method: str, params: dict[str, Any]) -&gt; dict[str, Any]:
+        self.request_id += 1
+        payload = {"jsonrpc": "2.0", "id": self.request_id, "method": method, "params": params}
+        self.process.stdin.write(json.dumps(payload) + "\n")
+        self.process.stdin.flush()
+        return json.loads(self.process.stdout.readline())
+
+    def list_tools(self) -&gt; list[dict[str, str]]:
+        listed = self.request("tools/list", {})["result"]["tools"]
+        return [{"name": tool["name"], "description": tool.get("description", "")} for tool in listed]
+
+    def call(self, name: str, arguments: dict[str, Any]) -&gt; tuple[str, bool]:
+        reply = self.request("tools/call", {"name": name, "arguments": arguments})
+        if "error" in reply:
+            return reply["error"]["message"], True
+        result = reply["result"]
+        return "\n".join(item["text"] for item in result["content"]), result.get("isError", False)
+
+    def stop(self) -&gt; None:
+        self.process.terminate()
+        self.process.wait()
+
+
+def run_agent(
+    model: Model,
+    task: str,
+    tool_server_cmd: list[str],
+    local_tools: dict[str, Callable[[dict[str, Any]], str]],
+    permission: Callable[[str, dict[str, Any]], bool],
+    max_turns: int,
+) -&gt; Result:
+    server = ToolServer(tool_server_cmd)
+    try:
+        tools = [{"name": name, "description": ""} for name in local_tools]
+        tools += server.list_tools()
+        messages: list[dict[str, Any]] = [{"role": "user", "text": task}]
+        for turn in range(1, max_turns + 1):
+            step = model.complete(messages, tools)
+            if step["type"] == "final":
+                return Result("final", step["text"], turn)
+            name, arguments = step["name"], step["arguments"]
+            if not permission(name, arguments):
+                content, is_error = "denied: " + name, True
+            elif name in local_tools:
+                content, is_error = local_tools[name](arguments), False
+            else:
+                content, is_error = server.call(name, arguments)
+            messages += [step, {"type": "tool_result", "id": step["id"], "content": content, "is_error": is_error}]
+        return Result("max_turns", "", max_turns)
+    finally:
+        server.stop()</textarea></div>
+              </div>
+              <div class="workspace-panel" data-flush role="tabpanel" id="panel-file-readme-md" aria-labelledby="tab-file-readme-md" hidden>
+<div class="code-editor"><pre class="code-editor-gutter" aria-hidden="true"></pre><textarea class="code-editor-text" id="editor-file-readme-md" aria-label="README.md" aria-describedby="keys-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"># Минимальный харнесс агента
+
+Файлы:
+
+| Файл | Что это |
+|---|---|
+| `harness.py` | Скелет `run_agent(...)`. Тело нужно написать вам. |
+| `tool_server.py` | Внешний процесс с инструментами `read_file` и `word_count`: JSON-RPC 2.0 построчно через stdin/stdout. Протокол в стиле MCP, упрощённый и не соответствующий спецификации (нет `_meta`, `resultType`, `server/discover`, `ttlMs`/`cacheScope`; рукопожатия `initialize` тоже нет, как и в ревизии 2026-07-28). Для задания они не нужны; что они значат, сказано в датированной оговорке про ревизию 2026-07-28 в теории. |
+| `fake_model.py` | Скриптовая "модель" для ручного прогона. Ничего не проверяет. |
+| `demo.py` | Прогон: `python3 demo.py`. |
+
+## Контракт `run_agent`
+
+```python
+run_agent(model, task, tool_server_cmd, local_tools, permission, max_turns) -&gt; Result
+```
+
+- `model.complete(messages, tools)` возвращает один ход модели. Один вызов = один ход (turn).
+  - вызов инструмента: `{"type": "tool_call", "id": "&lt;id&gt;", "name": "&lt;имя&gt;", "arguments": {...}}`
+  - финальный ответ: `{"type": "final", "text": "&lt;текст&gt;"}`
+- `messages` (список, который харнесс передаёт модели целиком на каждом ходе):
+  - начинается с `[{"role": "user", "text": task}]`;
+  - после каждого вызова инструмента харнесс добавляет ровно два элемента, по порядку: сам ход
+    модели (словарь в том виде, как он пришёл) и
+    `{"type": "tool_result", "id": "&lt;id вызова&gt;", "content": "&lt;строка результата&gt;", "is_error": false}`;
+  - других элементов нет.
+- `tools`: список `{"name": ..., "description": ...}`: все локальные инструменты (описание
+  может быть пустой строкой) и все инструменты, которые внешний сервер вернул на `tools/list`.
+- `tool_server_cmd`: argv внешнего сервера. Запустите его один раз за прогон, узнайте его
+  инструменты через `tools/list`, вызывайте через `tools/call`, в конце завершите процесс.
+  - запрос: `{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "...", "arguments": {...}}}`
+  - ответ: `{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "..."}], "isError": false}}`;
+    текст результата для модели: все `text` из `content`, склеенные через `\n`.
+  - `isError: true` или поле `error` в ответе: результат для модели с `"is_error": true`.
+- `local_tools`: `{имя: функция(arguments) -&gt; str}`, выполняются в процессе харнесса.
+- `permission(name, arguments) -&gt; bool`: спрашивается до запуска любого инструмента (локального
+  или внешнего). Если `False`, инструмент не запускается, а модель получает результат с
+  `"is_error": true` и текстом об отказе.
+- Неизвестное имя инструмента: результат с `"is_error": true`, харнесс не падает.
+- `max_turns`: если после `max_turns` вызовов модели финального ответа нет, вернуть
+  `Result(status="max_turns", text="", turns=max_turns)`.
+- Финальный ответ: `Result(status="final", text=&lt;text хода&gt;, turns=&lt;число вызовов модели&gt;)`.
+
+Только стандартная библиотека Python 3.10+.</textarea></div>
+              </div>
+              <div class="workspace-panel" data-flush role="tabpanel" id="panel-file-demo-py" aria-labelledby="tab-file-demo-py" hidden>
+<div class="code-editor"><pre class="code-editor-gutter" aria-hidden="true"></pre><textarea class="code-editor-text" id="editor-file-demo-py" aria-label="demo.py" aria-describedby="keys-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">"""Run the harness against the scripted FakeModel and the stdio tool server."""
+
+import datetime
+import sys
+from typing import Any
+
+from fake_model import FakeModel
+from harness import run_agent
+
+ALLOWED_TOOLS = frozenset({"read_file", "word_count", "today"})
+DEMO_MAX_TURNS = 8
+
+
+def today(arguments: dict[str, Any]) -&gt; str:
+    return datetime.date.today().isoformat()
+
+
+def permission(name: str, arguments: dict[str, Any]) -&gt; bool:
+    allowed = name in ALLOWED_TOOLS
+    print(f"[permission] {name} -&gt; {allowed}")
+    return allowed
+
+
+if __name__ == "__main__":
+    result = run_agent(
+        model=FakeModel(),
+        task="Count the words in README.md",
+        tool_server_cmd=[sys.executable, "tool_server.py"],
+        local_tools={"today": today},
+        permission=permission,
+        max_turns=DEMO_MAX_TURNS,
+    )
+    print(result)</textarea></div>
+              </div>
+              <div class="workspace-panel" data-flush role="tabpanel" id="panel-file-fake_model-py" aria-labelledby="tab-file-fake_model-py" hidden>
+<div class="code-editor"><pre class="code-editor-gutter" aria-hidden="true"></pre><textarea class="code-editor-text" id="editor-file-fake_model-py" aria-label="fake_model.py" aria-describedby="keys-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">"""Scripted stand-in for a model, for running demo.py without any API.
+
+It plays a fixed script and checks nothing: a harness that passes the demo can still be wrong.
+"""
+
+from typing import Any
+
+
+class FakeModel:
+    def __init__(self) -&gt; None:
+        self.calls = 0
+        self.word_count = "?"
+
+    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, str]]) -&gt; dict[str, Any]:
+        self.calls += 1
+        names = [tool["name"] for tool in tools]
+        print(f"[model] turn {self.calls}, sees tools {names}, last message: {str(messages[-1])[:120]}")
+        if self.calls == 1:
+            return {"type": "tool_call", "id": "call-1", "name": "read_file", "arguments": {"path": "README.md"}}
+        if self.calls == 2:
+            readme = str(messages[-1].get("content", ""))
+            return {"type": "tool_call", "id": "call-2", "name": "word_count", "arguments": {"text": readme}}
+        if self.calls == 3:
+            self.word_count = str(messages[-1].get("content", "?"))
+            return {"type": "tool_call", "id": "call-3", "name": "delete_everything", "arguments": {}}
+        if self.calls == 4:
+            return {"type": "tool_call", "id": "call-4", "name": "today", "arguments": {}}
+        return {"type": "final", "text": f"README.md has {self.word_count} words"}</textarea></div>
+              </div>
+              <div class="workspace-panel" data-flush role="tabpanel" id="panel-file-tool_server-py" aria-labelledby="tab-file-tool_server-py" hidden>
+<div class="code-editor"><pre class="code-editor-gutter" aria-hidden="true"></pre><textarea class="code-editor-text" id="editor-file-tool_server-py" aria-label="tool_server.py" aria-describedby="keys-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">"""External tool server: line-delimited JSON-RPC 2.0 over stdin/stdout.
+
+MCP-shaped and simplified, not spec-conformant: only ``tools/list`` and ``tools/call``, no
+``_meta``. There is no handshake, as in the 2026-07-28 revision. One JSON object per line in, one
+per line out.
+"""
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+TOOLS = [
+    {"name": "read_file", "description": "Return the text of a file in the current directory."},
+    {"name": "word_count", "description": "Count the words in the given text."},
+]
+
+
+class ToolError(Exception):
+    pass
+
+
+def call_tool(name: str, arguments: dict[str, Any]) -&gt; str:
+    if name == "read_file":
+        path = Path(str(arguments.get("path", "")))
+        if path.is_absolute() or ".." in path.parts or not path.is_file():
+            raise ToolError(f"read_file: no such file in the working directory: {path}")
+        return path.read_text(encoding="utf-8")
+    if name == "word_count":
+        return str(len(str(arguments.get("text", "")).split()))
+    raise ToolError(f"unknown tool: {name}")
+
+
+def handle(request: dict[str, Any]) -&gt; dict[str, Any]:
+    method = request.get("method")
+    params = request.get("params") or {}
+    if method == "tools/list":
+        return {"tools": TOOLS}
+    if method == "tools/call":
+        try:
+            text = call_tool(str(params.get("name")), dict(params.get("arguments") or {}))
+        except ToolError as error:
+            return {"content": [{"type": "text", "text": str(error)}], "isError": True}
+        return {"content": [{"type": "text", "text": text}], "isError": False}
+    raise KeyError(method)
+
+
+def main() -&gt; None:
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        request = json.loads(line)
+        try:
+            reply = {"jsonrpc": "2.0", "id": request.get("id"), "result": handle(request)}
+        except KeyError:
+            reply = {
+                "jsonrpc": "2.0",
+                "id": request.get("id"),
+                "error": {"code": -32601, "message": f"method not found: {request.get('method')}"},
+            }
+        sys.stdout.write(json.dumps(reply) + "\n")
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()</textarea></div>
+              </div>
+        </section>
+        <div class="workspace-split" data-split="env" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Высота нижней панели" aria-valuemin="15" aria-valuemax="75" aria-valuenow="35" data-presets="35 50 20" data-step="F9.3"><span class="workspace-split-grip"></span></div>
+
+        <!-- 3. Окружение. The line is visible only, the hidden live element above speaks (A764-9). -->
+        <section class="workspace-env" aria-labelledby="env-heading" data-region data-region-focus="#env-retry, #env-tabs [aria-selected='true']">
+          <h2 class="sr-only" id="env-heading">Окружение</h2>
+          <div class="workspace-line" data-state="starting" data-step="F8.4"><span class="spinner" aria-hidden="true"></span><p>Создаём окружение <span class="timer" role="timer">0:07</span></p></div>
+          <div class="workspace-line" data-state="env-error"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><p>Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".</p><button class="button" type="button" data-size="sm" id="env-retry" data-goto-state="starting" data-focus="#env-tabs [aria-selected='true']">Повторить</button><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="env-details">Подробности</button><pre class="error-details" id="env-details" hidden>docker-unavailable</pre></div>
+          <div class="tabs-list" data-variant="strip" role="tablist" id="env-tabs" aria-labelledby="env-heading">
+            <button class="tabs-trigger" type="button" role="tab" id="tab-help" aria-controls="panel-help" aria-selected="true" data-select-in-states="default result quiz-left starting env-error theory-open dialog">Инструкция</button>
+            <button class="tabs-trigger" type="button" role="tab" id="tab-term1" aria-controls="panel-term1" aria-selected="false" data-select-in-states="file-open">Терминал 1</button>
+            <button class="tabs-trigger" type="button" role="tab" id="tab-term2" aria-controls="panel-term2" aria-selected="false">Терминал 2</button>
+            <button class="tabs-trigger" type="button" role="tab" id="tab-task-env" aria-controls="panel-task-env" aria-selected="false">Задание</button>
+          </div>
+          <div class="workspace-panel" role="tabpanel" id="panel-help" aria-labelledby="tab-help" tabindex="0">
+            <div class="prose">
+              <h3>Как устроена страница</h3>
+              <ul>
+                <li>Слева дерево файлов рабочей папки.</li>
+                <li>В центре задание, вывод проверки и открытые файлы. Файлы сохраняются сами.</li>
+                <li>Внизу два терминала, задание и эта инструкция.</li>
+                <li>Справа панель "Инструменты": проверка, показ дерева и нижней панели, клавиши, действия с окружением.</li>
+              </ul>
+              <p id="keys-text" data-step="F36.3">F6 переходит к следующей области, Shift+F6 к предыдущей. То же делают Ctrl+Shift+. (клавиша Ю) и Ctrl+Shift+, (клавиша Б), в том числе внутри терминала и редактора.</p>
+            </div>
+          </div>
+          <div class="workspace-panel" data-flush role="tabpanel" id="panel-term1" aria-labelledby="tab-term1" hidden data-step="F8.2">
+                <div class="terminal-frame" tabindex="0" role="group" aria-label="Терминал 1" aria-describedby="keys-text" data-state="default file-open result quiz-left theory-open dialog" data-step="F9.1"><pre class="terminal-output" data-step="F9.2"><span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ ls
+README.md  demo.py  fake_model.py  harness.py  tool_server.py
+<span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ python3 demo.py | tail -n 1
+Result(status='final', text='README.md has 373 words', turns=5)
+<span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ <span class="terminal-cursor"> </span></pre></div>
+                <div class="terminal-placeholder" aria-hidden="true" data-state="starting" data-step="F8.1"><span class="spinner"></span>Создаём окружение</div>
+                <div class="terminal-placeholder" aria-hidden="true" data-state="env-error"></div>
+              </div>
+          <div class="workspace-panel" data-flush role="tabpanel" id="panel-term2" aria-labelledby="tab-term2" hidden>
+                <div class="terminal-frame" tabindex="0" role="group" aria-label="Терминал 2" aria-describedby="keys-text" data-state="default file-open result quiz-left theory-open dialog"><pre class="terminal-output"><span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ <span class="terminal-cursor"> </span></pre></div>
+                <div class="terminal-placeholder" aria-hidden="true" data-state="starting"><span class="spinner"></span>Создаём окружение</div>
+                <div class="terminal-placeholder" aria-hidden="true" data-state="env-error"></div>
+              </div>
+          <div class="workspace-panel" role="tabpanel" id="panel-task-env" aria-labelledby="tab-task-env" tabindex="0" hidden>
+            <article class="prose">
+                <h2>Задание: свой цикл агента</h2>
+                <p>Время: около 60 минут (около 40 из них практика). Код примерно на 40-70 строк, только стандартная библиотека Python 3.10+.</p>
+                <h3>Что в рабочей папке</h3>
+                <ul><li><code>harness.py</code>: заготовка функции <code>run_agent(model, task, tool_server_cmd, local_tools, permission, max_turns) -&gt; Result</code>. Контракт описан в docstring, тело пока бросает <code>NotImplementedError</code>.</li><li><code>fake_model.py</code>: скриптовая демо-модель, которая отвечает по заранее заданному сценарию.</li><li><code>tool_server.py</code>: внешний процесс с двумя инструментами. Говорит построчным JSON-RPC 2.0 через stdin/stdout и понимает <code>tools/list</code> и <code>tools/call</code>.</li><li><code>demo.py</code>: запускает ваш <code>run_agent</code> на демо-модели: <code>python3 demo.py</code>.</li></ul>
+                <p>Протокол MCP-образный, упрощённый, не соответствует спецификации: нет <code>_meta</code>, <code>resultType</code>, <code>server/discover</code>, <code>ttlMs</code>, <code>cacheScope</code>. Для задания они не нужны; что они значат, сказано в датированной оговорке про ревизию 2026-07-28 в теории.</p>
+                <h3>Формат сообщений</h3>
+                <ul><li>Ход модели это один из двух объектов:<ul><li><code>{"type": "tool_call", "id": "...", "name": "...", "arguments": {...}}</code></li><li><code>{"type": "final", "text": "..."}</code></li></ul></li><li><code>permission(name, arguments) -&gt; bool</code> решает, можно ли выполнить вызов.</li><li><code>local_tools</code>: инструменты, которые харнесс вызывает сам, в своём процессе. Имена локальных и удалённых инструментов в проверке никогда не совпадают (если бы совпали, локальный инструмент имеет приоритет).</li><li><code>tool_server_cmd</code>: команда, которой харнесс запускает внешний процесс с инструментами.</li><li><code>Result</code> имеет поля <code>status</code> (<code>"final"</code> или <code>"max_turns"</code>), <code>text</code> и <code>turns</code>.</li></ul>
+                <p>Как именно вызывать модель, в каком виде класть результат и ошибку в контекст, описано в docstring <code>harness.py</code>. Пользуйтесь им как спецификацией.</p>
+                <h3>Что сделать</h3>
+                <p>Реализуйте <code>run_agent</code> так, чтобы:</p>
+                <ol><li>результат каждого вызова инструмента попадал в следующий ход модели, с тем же <code>id</code> вызова и в порядке вызовов;</li><li>на ходе <code>final</code> цикл останавливался и возвращал его текст (<code>status: "final"</code>);</li><li>после <code>max_turns</code> ходов цикл останавливался с <code>status: "max_turns"</code> и не крутился вечно;</li><li>вызов неизвестного инструмента не ронял харнесс, а возвращал модели результат-ошибку. Неизвестное имя (его нет среди локальных инструментов и в ответе <code>tools/list</code>) харнесс распознаёт сам: возвращает модели результат-ошибку и не отправляет вызов серверу. Для неизвестного имени <code>permission</code> спрашивать не нужно: исполнять всё равно нечего, харнесс сразу возвращает ошибку (проверка не различает, спросили вы <code>permission</code> или нет). После этого цикл продолжается до финального хода модели, а не обрывается;</li><li>удалённые инструменты находились через <code>tools/list</code> и вызывались через <code>tools/call</code> в процессе, запущенном командой <code>tool_server_cmd</code> (не хардкодьте их список и не импортируйте <code>tool_server.py</code>). Сюда же входит:<ul><li>ошибка от сервера (<code>isError</code> в результате или поле <code>error</code> ответа JSON-RPC) доходит до модели как результат с <code>is_error: true</code>;</li><li>процесс сервера остановлен до того, как <code>run_agent</code> вернёт результат;</li><li>у каждого инструмента, который вы передаёте модели, есть строковое <code>description</code>;</li></ul></li><li>вызов, который <code>permission</code> запретил, не исполнялся вовсе (ни локально, ни во внешнем процессе), модель получала результат-отказ, и цикл продолжался до финального хода модели.</li></ol>
+                <h3>Что значит "готово"</h3>
+                <p><code>python3 demo.py</code> доходит до финального ответа, и проверка <code>harness-behaviour</code> проходит.</p>
+                <h3>Как проверяется</h3>
+                <p><strong><code>harness-behaviour</code></strong> (команда в рабочей папке): проверяет ровно шесть пунктов из списка выше.</p>
+                <ul><li>Ваш <code>run_agent</code> запускается в отдельном процессе <code>python3 -I</code>, где на <code>sys.path</code> только рабочая папка. Поэтому <code>harness.py</code> должен импортировать только стандартную библиотеку и файлы рабочей папки.</li><li>Модели в проверке другие, чем в демо: имена инструментов, аргументы и результаты случайные при каждом запуске, поэтому подогнать ответы под конкретный сценарий не выйдет.</li><li>Внешний процесс запускается именно через <code>tool_server_cmd</code>, и проверка видит, какие запросы до него дошли.</li><li>Решение принимается по тому, что проверка наблюдала: что получила модель, что дошло до внешнего процесса и какой <code>Result</code> вернулся. Код выхода вашего процесса не учитывается.</li></ul>
+                <p>Сообщение о провале называет пункт, который не выполнен.</p>
+                <h3>Попытки и подсказки</h3>
+                <ul><li><code>harness-behaviour</code>: число попыток не ограничено; после 5 неудачных интерфейс предложит ментора.</li></ul>
+            </article>
           </div>
         </section>
 
-        <!-- Region "Проверка" (check bar) -->
-        <section class="check-bar" data-region aria-labelledby="check-region-heading" data-focus-fallback="[data-check-run]">
-          <h2 class="sr-only" id="check-region-heading">Проверка</h2>
-          <div class="check-bar-controls">
-            <button class="button" type="button" id="check-run" data-check-run data-state="default result" data-goto-state="result" data-focus="#check-run" data-step="F36.4">Проверить</button>
-            <button class="button" type="button" data-check-run aria-disabled="true" aria-describedby="reason-check-starting" data-state="starting">Проверить</button>
-            <button class="button" type="button" data-check-run aria-disabled="true" aria-describedby="reason-check-stopped" data-state="env-error">Проверить</button>
-            <button class="button" type="button" data-variant="outline" data-show-pane="environment" data-focus="[data-status-action]:not([hidden])" data-state="env-error">К окружению</button>
-            <button class="button" type="button" data-variant="ghost" data-show-pane="lesson" data-select-tab="tab-checks" data-focus="#checks-heading" data-state="result">Открыть результаты</button>
-          </div>
-          <div class="check-bar-status" data-step="F13.4">
-            <span role="status" aria-live="polite" data-live-key="check-status"></span>
-          </div>
-          <p class="disabled-reason" id="reason-check-starting" data-state="starting">Окружение запускается, проверка станет доступна после запуска</p>
-          <p class="disabled-reason" id="reason-check-stopped" data-state="env-error">Сначала запустите окружение</p>
-        </section>
-        <template data-live-source="check-status" data-state="result">Пройдено: 1 из 2</template>
-
-        <!-- Split handle: no region, between "Проверка" and "Окружение" in the DOM (R4) -->
-        <div class="resizable-handle tooltip-anchor" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Граница панелей" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" data-presets="50 35 65" data-tooltip="tip-handle" aria-describedby="tip-handle" data-step="F9.3">
-          <span class="resizable-handle-grip" aria-hidden="true"></span>
-          <span class="tooltip" role="tooltip" id="tip-handle" data-side="right">Перетащите или щёлкните, чтобы сменить ширину</span>
-        </div>
-
-        <!-- Region "Окружение" (right pane) -->
-        <section class="pane" data-pane="environment" data-region aria-labelledby="env-region-heading">
-          <h2 class="sr-only" id="env-region-heading">Окружение</h2>
-          <div class="pane-switch">
-            <div class="tabs-list" role="tablist" aria-label="Область" data-pane-switch>
-              <button class="tabs-trigger" type="button" role="tab" data-show-pane="lesson">Урок</button>
-              <button class="tabs-trigger" type="button" role="tab" data-show-pane="environment">Окружение<span class="status-icon" data-status="destructive" aria-hidden="true" data-state="env-error"></span><span class="sr-only" data-state="env-error"> ошибка</span></button>
-            </div>
-          </div>
-          <div class="env-statusbar" data-step="F8.4">
-            <div class="env-status" data-step="F36.2">
-              <span class="status-icon" data-status="success" aria-hidden="true" data-state="default result"></span>
-              <span class="status-icon" data-status="destructive" aria-hidden="true" data-state="env-error"></span>
-              <span class="spinner" aria-hidden="true" data-state="starting"></span>
-              <span class="env-status-text" role="status" aria-live="polite" data-live-key="env-status"></span>
-              <span class="timer" role="timer" data-state="starting">0:07</span>
-            </div>
-            <div class="env-actions">
-              <button class="button" type="button" data-size="sm" data-status-action data-state="env-error" data-goto-state="starting" data-focus="#actions-trigger">Повторить</button>
-              <button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="env-details" data-state="env-error">Подробности</button>
-          <div class="dropdown">
-            <button class="button" type="button" data-variant="outline" data-size="sm" id="actions-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="actions-menu" data-step="F11.1">Действия</button>
-            <div class="dropdown-menu" id="actions-menu" role="menu" aria-label="Действия">
-              <button class="dropdown-item" type="button" role="menuitem" data-state="default result" data-goto-state="default" data-focus="#actions-trigger" data-step="F11.2"><span class="dropdown-item-body">Перезапустить окружение</span></button>
-              <button class="dropdown-item" type="button" role="menuitem" aria-disabled="true" aria-describedby="reason-restart-env" data-state="starting env-error"><span class="dropdown-item-body">Перезапустить окружение<span class="dropdown-item-reason" aria-hidden="true" id="reason-restart-env">Доступно, когда окружение работает</span></span></button>
-              <button class="dropdown-item" type="button" role="menuitem" data-dialog-open="reset-dialog" data-state="default result"><span class="dropdown-item-body">Сбросить рабочую папку</span></button>
-              <button class="dropdown-item" type="button" role="menuitem" aria-disabled="true" aria-describedby="reason-reset-env" data-state="starting env-error"><span class="dropdown-item-body">Сбросить рабочую папку<span class="dropdown-item-reason" aria-hidden="true" id="reason-reset-env">Доступно, когда окружение работает</span></span></button>
-              <div class="dropdown-separator" role="separator"></div>
+        <!-- 4. Инструменты -->
+        <div class="workspace-tools" role="toolbar" aria-label="Инструменты" aria-orientation="vertical" data-region data-moves="tools" data-below="64rem">
+          <div class="tooltip-anchor"><button class="tool-button" type="button" id="check-run" data-tone="primary" aria-label="Проверить" data-tooltip="check-tip" data-goto-state="result" data-select-tab="tab-output" data-focus="#check-run" data-needs-env data-reason="check-reason-starting check-reason-stopped" data-step="F36.4"><i data-icon="play"></i></button><span class="tooltip" role="tooltip" id="check-tip" data-side="left">Проверить <span class="tooltip-reason" id="check-reason-starting" data-state="starting">Окружение запускается, проверка станет доступна после запуска</span><span class="tooltip-reason" id="check-reason-stopped" data-state="env-error">Сначала запустите окружение</span></span></div>
+          <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Дерево файлов" data-tooltip="files-tip" data-toggle-region="files" data-narrow-dialog="sheet-files" aria-pressed="true"><i data-icon="panel-left"></i></button><span class="tooltip" role="tooltip" id="files-tip" data-side="left">Дерево файлов</span></div>
+          <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Нижняя панель" data-tooltip="bottom-tip" data-toggle-region="env" aria-pressed="true"><i data-icon="panel-bottom"></i></button><span class="tooltip" role="tooltip" id="bottom-tip" data-side="left">Нижняя панель</span></div>
+          <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Клавиши" data-tooltip="keys-tip" data-popover aria-expanded="false" aria-controls="keys-panel" data-step="F12.5"><i data-icon="keyboard"></i></button><span class="tooltip" role="tooltip" id="keys-tip" data-side="left">Клавиши</span>
+            <div class="popover" id="keys-panel" role="group" aria-label="Клавиши" hidden><dl class="key-list"><dt><kbd class="kbd">F6</kbd></dt><dd>следующая область</dd><dt><kbd class="kbd">Shift</kbd><kbd class="kbd">F6</kbd></dt><dd>предыдущая область</dd><dt><kbd class="kbd">Ctrl</kbd><kbd class="kbd">Shift</kbd><kbd class="kbd">.</kbd></dt><dd>следующая область, если F6 занята</dd><dt><kbd class="kbd">Ctrl</kbd><kbd class="kbd">Shift</kbd><kbd class="kbd">,</kbd></dt><dd>предыдущая область, если F6 занята</dd></dl></div></div>
+          <div class="dropdown tooltip-anchor" data-foot><button class="tool-button" type="button" id="env-actions" aria-label="Действия" data-reason="env-state-running env-state-starting env-state-error" data-tooltip="env-actions-tip" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="env-actions-menu" data-step="F11.1"><i data-icon="plug"></i></button><span class="tooltip" role="tooltip" id="env-actions-tip" data-side="left">Действия <span class="tooltip-reason" id="env-state-running" data-state="default file-open result quiz-left theory-open dialog">Окружение работает</span><span class="tooltip-reason" id="env-state-starting" data-state="starting">Создаём окружение</span><span class="tooltip-reason" id="env-state-error" data-state="env-error">Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".</span></span>
+            <div class="dropdown-menu" id="env-actions-menu" role="menu" data-side="left" aria-labelledby="env-actions">
+              <button class="dropdown-item" type="button" role="menuitem" data-goto-state="default" data-focus="#env-actions" data-needs-env data-reason="restart-reason" data-step="F11.2"><span class="dropdown-item-body">Перезапустить окружение<span class="dropdown-item-reason" aria-hidden="true" id="restart-reason" data-state="starting env-error">Доступно, когда окружение работает</span></span></button>
               <button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false"><span class="dropdown-check" aria-hidden="true"></span>Режим для экранного диктора</button>
-            </div>
-          </div>
-            </div>
-            <pre class="error-details" id="env-details" hidden>docker-unavailable</pre>
-            <p class="env-hint" id="env-hint" data-step="F36.3"><kbd class="kbd">F6</kbd> или <kbd class="kbd">Ctrl</kbd>+<kbd class="kbd">Shift</kbd>+<kbd class="kbd">.</kbd> (клавиша Ю): следующая область</p>
-          </div>
-          <div class="env-tabs tabs">
-            <div class="tabs-list" role="tablist" aria-label="Окружение">
-              <button class="tabs-trigger" type="button" role="tab" id="tab-terminal" aria-controls="panel-terminal" aria-selected="true">Терминал</button>
-            </div>
-            <div class="tabs-content" role="tabpanel" id="panel-terminal" aria-labelledby="tab-terminal" data-step="F8.2">
-              <div class="terminal-frame" id="terminal-session" role="group" tabindex="0" aria-label="Терминал" aria-describedby="env-hint" data-state="default result" data-step="F9.1">
-<pre class="terminal-output" data-step="F9.2"><span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ ls
-README.md  cards.json  routing.json
-<span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ python3 -m json.tool routing.json &gt; /dev/null &amp;&amp; echo ok
-ok
-<span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ claude
-<span class="ansi-bright-black">&gt; Прочитай cards.json и предложи маршрутизацию для карточки offline-audit</span>
-<span class="ansi-bright-black">  Карточка запрещает отправлять код внешнему сервису: binding_constraint = privacy, deployment = local.</span>
-<span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ <span class="terminal-cursor"> </span></pre>
-              </div>
-              <div class="terminal-placeholder" aria-hidden="true" data-state="starting" data-step="F8.1"><span class="spinner"></span>Создаём окружение</div>
-              <div class="terminal-placeholder" aria-hidden="true" data-state="env-error"></div>
-            </div>
-          </div>
-        </section>
-        <template data-live-source="env-status" data-state="default result"><span>Окружение работает</span></template>
-        <template data-live-source="env-status" data-state="starting"><span>Создаём окружение</span></template>
-        <template data-live-source="env-status" data-state="env-error"><span>Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".</span></template>
-      </div>
-      <!-- From ADR-0015 (PR #356), built only once it is accepted: the quiz is neither passed nor closed, so no
-           environment starts and main holds the step header and the gate (frame-and-steps.md F36 Error states). -->
-      <section class="gated" data-state="gated" data-region aria-label="Урок">
-      <div class="step-header">
-        <nav class="breadcrumb" aria-label="Навигация">
-          <ol>
-            <li><a href="../catalog/prototype.html">ИИ для разработчиков</a></li>
-            <li><a href="../catalog/prototype.html#introduction">Введение в разработку с ИИ</a></li>
-            <li><a href="../lesson-theory/prototype.html?arrive=step">Модель, уровень ризонинга и локальные модели</a></li>
-          </ol>
-        </nav>
-        <h1 class="step-title" tabindex="-1">Практика: Модель, уровень ризонинга и локальные модели</h1>
-        <div class="step-header-nav">
-          <a class="button" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite" data-variant="outline">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-          <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-lessons" data-dialog-open="sheet-lessons">Уроки модуля</button>
+            </div></div>
         </div>
       </div>
-        <div class="empty">
-          <p class="empty-title" id="gate-reason">Практика откроется, когда квиз будет пройден или закрыт</p>
-          <a class="button" href="../lesson-quiz/prototype.html?arrive=step#state-question">Открыть квиз</a>
-        </div>
-      </section>
     </main>
 
     <nav class="rail" aria-label="Навигация по модулю" data-region>
-        <div class="rail-body" data-state="default starting result env-error">
-          <a class="button rail-next" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite" data-variant="outline" data-step="F36.5">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-          <div class="rail-section">
-            <h2 class="rail-heading">Уроки модуля</h2>
-            <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-            <ol class="nav-list" role="list">
-              <li><a class="nav-link" href="prototype.html?arrive=step#state-default" data-keep-state><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
-                <ol class="nav-list" role="list">
-                  <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step">Теория</a></li>
-                  <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-review"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
-                  <li><a class="nav-link" href="prototype.html?arrive=step#state-default" data-keep-state aria-current="page">Практика</a></li>
-                </ol>
-              </li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
-            </ol>
+      <div class="rail-body" data-moves="rail" data-below="80rem">
+        <a class="button rail-next" data-size="sm" href="../lesson-theory/prototype.html?arrive=step#state-default" data-step="F36.5">Далее<i data-icon="arrow-right"></i></a>
+        <button class="rail-row" type="button" id="rail-module" aria-haspopup="dialog" data-dialog-open="module-dialog"><i data-icon="list-ordered"></i><span class="rail-row-text"><span class="rail-row-title">Навигация по модулю</span> <span class="rail-row-note">Практика</span></span></button>
+        <div class="separator" role="separator"></div>
+        <div class="rail-progress">
+          <p class="rail-progress-text" id="module-progress"><span>Завершено</span> <span>1 / 6</span></p>
+          <div class="progress" role="progressbar" aria-labelledby="module-progress" aria-valuemin="0" aria-valuemax="6" aria-valuenow="1" aria-valuetext="1 из 6" style="--progress-value: 16.67%"><span class="progress-indicator"></span></div>
+        </div>
+        <div class="rail-own">
+          <button class="rail-row" type="button" id="rail-theory" aria-haspopup="dialog" data-dialog-open="theory-dialog"><i data-icon="book-open"></i><span class="rail-row-text"><span class="rail-row-title">Теория</span> <span class="rail-row-note">Освежить, если забылось</span></span></button>
+          <div class="rail-reason">
+            <button class="button" type="button" id="rail-reset" data-variant="outline" data-size="sm" aria-haspopup="dialog" data-dialog-open="reset-dialog" data-needs-env data-reason="reset-reason">Сбросить</button>
+            <p class="disabled-reason" id="reset-reason" data-state="starting env-error">Доступно, когда окружение работает</p>
           </div>
         </div>
-        <div class="rail-body" data-state="gated">
-          <a class="button rail-next" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite" data-variant="outline">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-          <div class="rail-section">
-            <h2 class="rail-heading">Уроки модуля</h2>
-            <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-            <ol class="nav-list" role="list">
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. Не начат</span></span></a>
-                <ol class="nav-list" role="list">
-                  <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step">Теория</a></li>
-                  <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-question">Квиз</a></li>
-                  <li><a class="nav-link" href="prototype.html?arrive=step#state-gated" aria-current="page">Практика</a></li>
-                </ol>
-              </li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
-            </ol>
-          </div>
-        </div>
+      </div>
     </nav>
   </div>
 
-  <dialog class="alert-dialog" id="reset-dialog" role="alertdialog" aria-labelledby="reset-title" aria-describedby="reset-description" data-focus-fallback="#actions-trigger" data-step="F11.3">
+  <dialog class="sheet" id="sheet-files" aria-labelledby="sheet-files-title">
+    <div class="sheet-header"><h2 class="sheet-title" id="sheet-files-title">Файлы</h2></div>
+    <div data-moves-to="files" hidden></div>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+  </dialog>
+
+  <dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
+    <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
+    <div class="sheet-body">
+      <nav class="stack" data-gap="2" aria-labelledby="sheet-menu-title">
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html">Моё обучение</a></li>
+        </ul>
+        <p class="nav-label" id="sheet-courses">Все курсы</p>
+        <ul class="nav-list" role="list" aria-labelledby="sheet-courses">
+          <li><a class="nav-link" href="../catalog/prototype.html" aria-current="true"><span>ИИ для разработчиков</span><i data-icon="check"></i></a></li>
+          <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+        </ul>
+        <div class="separator" role="separator"></div>
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html"><i data-icon="house"></i>Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html"><i data-icon="library"></i>Мои курсы</a></li>
+        </ul>
+      </nav>
+    </div>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+  </dialog>
+
+  <dialog class="dialog" id="module-dialog" aria-labelledby="module-dialog-title" data-open-in-states="dialog" data-focus-fallback="#rail-module">
+    <div class="dialog-header"><h2 class="dialog-title" id="module-dialog-title">Введение в разработку с ИИ</h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+            <tr><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html?arrive=step#state-default">Модель, уровень ризонинга и локальные модели</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html?arrive=step#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="prototype.html?arrive=step"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+            <tr><td><span class="lesson-number">2<i data-icon="arrow-right"></i></span></td><th scope="row"><a href="prototype.html?arrive=step" aria-current="true" autofocus data-state="default file-open result starting env-error theory-open dialog">Устройство агента: цикл, харнесс, инструменты, MCP</a><a href="../lesson-quiz/prototype.html?arrive=step#state-question" aria-current="true" autofocus data-state="quiz-left">Устройство агента: цикл, харнесс, инструменты, MCP</a></th><td><a class="dot-link" data-state="default file-open result starting env-error theory-open dialog" href="../lesson-quiz/prototype.html?arrive=step#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a><a class="dot-link" data-state="quiz-left" href="../lesson-quiz/prototype.html?arrive=step#state-question"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" data-state="default file-open result starting env-error theory-open dialog" href="prototype.html?arrive=step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a><a class="dot-link" data-state="quiz-left" href="prototype.html?arrive=step#state-quiz-left"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+            <tr><td>3</td><th scope="row"><a href="../lesson-quiz/prototype.html?arrive=step#state-question">Ассистенты, тарифы и экономика цена/качество</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html?arrive=step#state-question"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="prototype.html?arrive=step"><span class="dot" data-fill="crossed" aria-hidden="true"></span><span class="sr-only">Практика, не пройдена</span></a></td></tr>
+            <tr><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html?arrive=step#state-default">Контекст-инжиниринг. Планирование и исполнение</a></th><td></td><td><a class="dot-link" href="prototype.html?arrive=step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+            <tr><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html?arrive=step#state-default">Память агента и AGENTS.md</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html?arrive=step#state-question"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="prototype.html?arrive=step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+            <tr><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html?arrive=step#state-default">Безопасность и контроль разрешений</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html?arrive=step#state-question"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="prototype.html?arrive=step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" data-size="lg" id="theory-dialog" aria-labelledby="theory-dialog-title" data-open-in-states="theory-open" data-focus-fallback="#rail-theory">
+    <div class="dialog-header"><h2 class="dialog-title" id="theory-dialog-title" tabindex="-1" autofocus>Теория: Устройство агента: цикл, харнесс, инструменты, MCP</h2></div>
+    <p class="dialog-link"><a href="../lesson-theory/prototype.html?arrive=step#state-default">Открыть страницу теории</a></p>
+    <div class="dialog-notice" data-live-key="theory-notice" role="status" aria-live="polite"></div>
+    <div class="dialog-text" tabindex="0" role="group" aria-labelledby="theory-dialog-title">
+      <div class="prose">
+                <h3>Проблема</h3>
+                <p>Агент "сам" прочитал файл и запустил тесты. Кто на самом деле исполнил команду, кто решил, что ей можно, и откуда модель узнала результат?</p>
+                <p>Модель не умеет читать файлы и запускать процессы. Она умеет только выдавать текст. Всё остальное делает программа вокруг неё, и если вы не знаете, где проходит граница, вы не поймёте ни цену сессии, ни то, почему агент "забыл" правило, ни где ставить защиту.</p>
+                <h3>Идея: модель решает, харнесс делает</h3>
+                <p>Внутри одного шага роли разделены жёстко:</p>
+                <ol><li><strong>Модель выбирает</strong>: в ответе она пишет вызов инструмента (имя и аргументы) или финальный ответ.</li><li><strong>Харнесс проверяет разрешение</strong>: можно ли этот инструмент с этими аргументами.</li><li><strong>Харнесс исполняет</strong> инструмент, если можно, и получает результат.</li><li><strong>Харнесс возвращает результат в контекст</strong> и снова вызывает модель.</li></ol>
+                <h3>Контекст и ход</h3>
+                <p><strong>Контекст</strong> это список сообщений, который харнесс отправляет модели. <strong>Ход</strong> это один запрос к модели, и в нём уходит весь этот список целиком. Модель ничего не помнит между ходами: она видит только то, что харнесс положил в запрос.</p>
+                <p>Пример. После двух ходов список выглядит примерно так:</p>
+                <div class="code-block"><div class="code-block-header"><button class="button" type="button" data-variant="ghost" data-size="sm" data-copy="#theory-code-1" data-copy-denied="Не скопировано, выделите текст вручную">Копировать</button></div><pre data-scroll-label="Блок кода"><code id="theory-code-1">[
+  {"role": "user", "text": "Почини падающий тест"},
+  {"type": "tool_call", "id": "c1", "name": "run_tests", "arguments": {}},
+  {"type": "tool_result", "id": "c1", "content": "FAILED test_total: 9 != 10"},
+  {"type": "tool_call", "id": "c2", "name": "read_file", "arguments": {"path": "src/total.py"}},
+  {"type": "tool_result", "id": "c2", "content": "def total(items): ..."}
+]</code></pre></div>
+                <p>Третий ход отправит модели все пять сообщений. Длинная сессия дорожает: каждый ход заново несёт всю историю (урок про экономику).</p>
+                <h3>Частые ошибки</h3>
+                <ul><li>Не возвращать результат инструмента в контекст: модель вызывает тот же инструмент снова и снова.</li><li>Нет ограничения на число ходов: цикл с моделью, которая не пишет финальный ответ, крутится вечно.</li><li>Сначала исполнить, потом спросить разрешение. Проверка имеет смысл только до запуска.</li><li>Падать на неизвестном имени инструмента. Правильно вернуть модели ошибку как результат: она исправится на следующем ходе.</li><li>Хардкодить список удалённых инструментов вместо <code>tools/list</code>.</li></ul>
+                <h3>Что делать в практике</h3>
+                <p>Вы напишете функцию <code>run_agent</code> в <code>harness.py</code>: цикл, который вызывает модель, проверяет разрешение, исполняет локальные инструменты или инструменты внешнего процесса через MCP-образный протокол и возвращает результаты в контекст. Протокол в практике упрощённый и не соответствует спецификации: в нём нет <code>_meta</code>, <code>resultType</code>, <code>server/discover</code>, <code>ttlMs</code> и <code>cacheScope</code>. Для задания они не нужны; что каждое из них значит, сказано в датированной оговорке выше.</p>
+      </div>
+    </div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+  </dialog>
+
+  <dialog class="alert-dialog" id="reset-dialog" role="alertdialog" aria-labelledby="reset-title" aria-describedby="reset-description" data-focus-fallback="#rail-reset" data-step="F11.3">
     <h2 class="alert-dialog-title" id="reset-title">Сбросить рабочую папку?</h2>
     <p class="alert-dialog-description" id="reset-description">Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся.</p>
     <div class="alert-dialog-footer">
       <button class="button" type="button" data-variant="outline" data-dialog-close autofocus>Отмена</button>
-      <button class="button" type="button" data-variant="destructive" data-dialog-close data-goto-state="default" data-focus="#actions-trigger" data-step="F11.4">Сбросить</button>
+      <button class="button" type="button" data-variant="destructive" id="reset-confirm" data-dialog-close data-goto-state="default" data-focus="#rail-reset" data-step="F11.4">Сбросить</button>
     </div>
   </dialog>
-
-  <!-- The Sheet "Меню" (A525-8): the sidebar's list; no item is current on a lesson step page. -->
-  <dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
-    <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
-    <div class="sheet-body">
-      <nav aria-labelledby="sheet-menu-title">
-        <ul class="nav-list" role="list">
-          <li><a class="nav-link" href="../dashboard/prototype.html" data-step="F30.4">Главная</a></li>
-          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
-            <ul class="nav-list" role="list">
-              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
-              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
-            </ul>
-          </li>
-        </ul>
-      </nav>
-    </div>
-    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-  </dialog>
-
-  <!-- The Sheet "Уроки модуля" (A525-10): the module line and the list, below RAIL_BREAKPOINT. -->
-  <dialog class="sheet" id="sheet-lessons" data-side="right" aria-labelledby="sheet-lessons-title">
-    <div class="sheet-header"><h2 class="sheet-title" id="sheet-lessons-title">Уроки модуля</h2></div>
-      <div class="sheet-body" data-state="default starting result env-error">
-        <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-        <ol class="nav-list" role="list">
-          <li><a class="nav-link" href="prototype.html?arrive=step#state-default" data-keep-state><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
-            <ol class="nav-list" role="list">
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step">Теория</a></li>
-              <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-review"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
-              <li><a class="nav-link" href="prototype.html?arrive=step#state-default" data-keep-state aria-current="page">Практика</a></li>
-            </ol>
-          </li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
-        </ol>
-      </div>
-      <div class="sheet-body" data-state="gated">
-        <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-        <ol class="nav-list" role="list">
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. Не начат</span></span></a>
-            <ol class="nav-list" role="list">
-              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step">Теория</a></li>
-              <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-question">Квиз</a></li>
-              <li><a class="nav-link" href="prototype.html?arrive=step#state-gated" aria-current="page">Практика</a></li>
-            </ol>
-          </li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
-          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
-        </ol>
-      </div>
-    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-  </dialog>
-
-  <div class="proto-chrome" lang="en">
-    <span>Prototype states:</span>
-    <nav data-state-index aria-label="Prototype states" class="row"></nav>
-    <span hidden data-state="default" data-state-label="default: environment running, before a run (quiz passed)"></span>
-    <span hidden data-state="starting" data-state-label="starting: first visit, &quot;Создаём окружение&quot;"></span>
-    <span hidden data-state="result" data-state-label="result: after a run, Проверки shown"></span>
-    <span hidden data-state="env-error" data-state-label="env-error: Docker not running"></span>
-    <span hidden data-state="gated" data-state-label="gated: from ADR-0015 (PR #356), quiz not passed or closed"></span>
-  </div>
 </div>
 
-<script src="../../system/proto.js"></script>
+<div class="proto-chrome" lang="en" data-proto-chrome>
+  <span>Prototype states:</span>
+  <nav data-state-index aria-label="Prototype states" class="row"></nav>
+  <span hidden data-state="default" data-state-label="default: Задание and Инструкция"></span>
+  <span hidden data-state="file-open" data-state-label="a file open, not saved yet"></span>
+  <span hidden data-state="result" data-state-label="after a run: Вывод"></span>
+  <span hidden data-state="quiz-left" data-state-label="checks green, quiz not passed"></span>
+  <span hidden data-state="starting" data-state-label="environment starting"></span>
+  <span hidden data-state="env-error" data-state-label="environment error"></span>
+  <span hidden data-state="theory-open" data-state-label="theory over the page"></span>
+  <span hidden data-state="dialog" data-state-label="module dialog"></span>
+</div>
+
 <script>
-(function () {
-  // The gated state has no working surface, so its column takes the readable width, not the full one.
-  var layout = document.querySelector(".step-layout");
-  function setWidth(state) {
-    if (state === "gated") layout.removeAttribute("data-width");
-    else layout.setAttribute("data-width", "full");
-  }
-  // default, starting, result and env-error share the step header, the rail and the Sheet, so the links there
-  // that open this same step take the state they are pressed in: a re-arrival keeps the environment's state
-  // (Docker still down, a run still shown) instead of falling back to the running environment of default.
-  var sameStepLinks = document.querySelectorAll("a[data-keep-state]");
-  function keepState(state) {
-    sameStepLinks.forEach(function (link) {
-      link.setAttribute("href", "prototype.html?arrive=step#state-" + state);
+  // Before proto.js, so the first proto:statechange is heard too.
+  document.addEventListener("proto:statechange", function (event) {
+    var state = event.detail.state;
+    var isDown = state === "starting" || state === "env-error";
+    // A green check stays green on a second press.
+    document
+      .getElementById("check-run")
+      .setAttribute("data-goto-state", state === "quiz-left" ? state : "result");
+    document.querySelectorAll("[data-needs-env]").forEach(function (control) {
+      if (isDown) control.setAttribute("aria-disabled", "true");
+      else control.removeAttribute("aria-disabled");
     });
-  }
-  function onState(state) {
-    setWidth(state);
-    if (state && state !== "gated") keepState(state);
-  }
-  document.addEventListener("proto:statechange", function (event) { onState(event.detail.state); });
-  onState(document.documentElement.getAttribute("data-active-state"));
-})();
+    // A description is read from a hidden element too, so only the text of this state is named.
+    document.querySelectorAll("[data-reason]").forEach(function (control) {
+      var shown = control
+        .getAttribute("data-reason")
+        .split(" ")
+        .filter(function (id) {
+          return !document.getElementById(id).hidden;
+        });
+      if (shown.length) control.setAttribute("aria-describedby", shown.join(" "));
+      else control.removeAttribute("aria-describedby");
+    });
+    document.querySelectorAll(".code-editor-text").forEach(function (text) {
+      text.readOnly = isDown;
+    });
+    // The learner is in the middle of run_agent, at the end of the file.
+    if (state === "file-open") {
+      var editor = document.getElementById("editor-file-harness-py").parentElement;
+      window.requestAnimationFrame(function () {
+        editor.scrollTop = editor.scrollHeight;
+      });
+    }
+  });
+  // A focus from the keyboard or a script may leave a tab half outside the strip, or only the first pixels of a
+  // file inside a low window: bring the whole tab and the file's panel into view.
+  document.addEventListener("focusin", function (event) {
+    var panel = event.target.closest(".workspace-panel[data-flush]");
+    var tab = panel
+      ? document.getElementById(panel.getAttribute("aria-labelledby"))
+      : event.target.closest(".tabs-trigger");
+    if (tab) (tab.closest(".file-tab") || tab).scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (panel) panel.scrollIntoView({ block: "nearest" });
+  });
+  // A reset closes every file tab (A764-14). Runs before proto.js handles the press on document.
+  document.getElementById("reset-confirm").addEventListener("click", function () {
+    document.querySelectorAll(".file-tab").forEach(function (holder) {
+      holder.hidden = true;
+      holder.setAttribute("data-closed", "");
+    });
+  });
 </script>
+<script src="../../system/proto.js"></script>
 </body>
 </html>

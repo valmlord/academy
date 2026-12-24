@@ -219,7 +219,7 @@ table. This flow does not quote it, so a change of the copy edits the register a
   and the bar, so the row stays one link and one Tab stop and the caption is part of the link's
   accessible name, read in this order: the title, the count, the join ". " (visually hidden, after the
   count), the caption. Because the caption qualifies the count, and a screen reader user moving by Tab
-  hears only the link's name: a note after the link (`.item-note`) is skipped by Tab, and an
+  hears only the link's name: a note after the link is skipped by Tab, and an
   `aria-describedby` description is read after a pause or not at all depending on the reader and its
   verbosity, so that learner could hear "6 из 6 уроков" without the reason. Inside the link the visible
   text and the name agree and start with the title (WCAG 2.5.3), and the caption is tied to its count
@@ -260,9 +260,8 @@ tagged "(from #723)" where it is stated below, as other parts carry the release 
 the app does this:
 - Quiz attempt records are not listed (A72-17 in F19, the quiz result of F19.2): the list holds finished runs
   only. "№ N" still counts every record (A72-10), quiz records included, so a shown number never changes
-  when #723 lists them: the list may start above "№ 1" and skip the numbers of quiz sends. The practice step
-  opens only after the quiz is passed or closed (ADR-0015), so on a lesson with a quiz those sends come
-  before its first run and the missing numbers are the lowest ones. A quiz attempt record's id in `attempt` is
+  when #723 lists them: the list may start above "№ 1" and skip the numbers of quiz sends, any of them, because
+  practice is open before the quiz is passed (from #764, reference-structure.md A764-17). A quiz attempt record's id in `attempt` is
   row 5 of `ia.md` "Attempt deep link"; no page links to one. On a lesson whose quiz has a result, an empty
   history reads "Попыток пока нет" alone before the first run, because the app takes any counted result as a
   run made. The quiz's own result is on the quiz step and in the quiz check row.
@@ -535,7 +534,8 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
   its Проверки row would show nothing the "Где трудно" row has not said: the panel holds the counter only,
   no closed note and no grader message (`quiz.md`, "Quiz check row in Проверки"), while the Квиз panel holds
   what the learner can do about that check: the questions with "Попытка A из M" while it is open, the
-  quiz review with explanations once closed (F15.5), and from #37 "Разобрать с ментором" (F15.6). The arrival
+  quiz review with explanations once closed (F15.5), and from #37 "Разобрать с ментором" (F15.6); from #764 the
+  attempt number and the closing in exam mode only (reference-structure.md A764-17). The arrival
   follows `ia.md` "Deep links" (`?tab=quiz`, no focus move on load; a quiz check gone from the lesson
   falls back to Теория). The link target is the one difference from the other rows; the row's name and
   fields are the same (A72-19). The heading "Где трудно" names the learner's experience and
@@ -603,7 +603,7 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
   | budget spent, reported not counted, the same word until Q4 (from #39) | `destructive` | no | M (K once its word says "попытка не засчитана") | `destructive` |
   | any of the above for a check no longer in the lesson (A72-15) | as its word | as its word | as its word | as its word |
   | a quiz result, passed, "Пройдено" (from #723, A72-17) | `success` | - (a pass) | M, N | `success` |
-  | a quiz result, failed, "Не пройдено" (from #723, also the failure that closes the quiz; no failure after a pass, P5 of `quiz.md`) | `destructive` | yes | M | `destructive` |
+  | a quiz result, failed, "Не пройдено" (from #723, also the failure that closes the quiz; no failure after a pass, P5 of `quiz.md`, from #764 in exam mode only) | `destructive` | yes | M | `destructive` |
   | "Не запускалась", "В очереди", "Идёт", "Закрыта: не пройдено" | - | - | never: check states, not results; a finished attempt holds results only (ADR-0007 item 5 "Attempt scope", one result per included check) and a closed check is never in a run (S2) | - |
   | no result at all (A72-14) | - | - | summary 4 | `warning` |
   | the attempt still running (dashboard only) | - | - | "Идёт проверка" | the motionless `running` ring (A72-8) |
@@ -918,16 +918,14 @@ reached from a fresh dashboard: the attempt holds a result, it has finished, and
 this lesson's. The dashboard is a snapshot (no background re-read), so a deploy between its load and the
 press can still change the target: the lesson left (row 8, not-found), it lost its last counted check
 (row 7), or its practice step (no step; the step URL is not-found, A525-2); the next dashboard load drops
-the row. From ADR-0015 (`ia.md` FU41, not built) a `gated` practice step ignores `attempt` and shows its
-`gated` state, focus not moved; F39 keeps the row then, because the gate is not built and how it treats a
-learner who has run checks already is FU41's to decide, and the gated state says what to do.
+the row.
 
 **Exit:** a row opens F19 on the practice step (F39.3); every other control of the dashboard (F32).
 
 **Keyboard path:** after the program's lesson links (F32 keyboard path), Tab reaches each row link in order;
 Enter opens it. `F6` to `main` is unchanged in every state that renders the section, because each of them
-puts a focusable element before it: the Card button, or "Мои курсы" when no Card shows (F32 keyboard path,
-R3). The section is a `section` labelled by its h2, so a screen reader announces "Замечания ментора,
+puts a focusable element before it: the Card button, or "Мои курсы" when no Card shows (from #764 the
+program's collapse button; F32 keyboard path, R3). The section is a `section` labelled by its h2, so a screen reader announces "Замечания ментора,
 список, 5 элементов"; heading navigation reaches the h2 in the empty and error states. Nothing in F39 is
 live and nothing moves focus: the section renders with the page and is never re-read in the background. A
 re-read (`ia.md` [RR1](ia.md#RR1)) starts only from the course or root error, which render no section, so

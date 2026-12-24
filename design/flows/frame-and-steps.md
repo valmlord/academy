@@ -6,7 +6,7 @@ mobile Sheet) and the rail. Sources: #525 ("Why": one thing on the screen at a t
 control, a signed-in frame with navigation, a light readable look; "do not invent a new platform
 structure"; "Not in scope": lesson contract unchanged, no projects, leaderboard, ratings, challenges,
 marketing pages); #225 and its decisions of 2026-12-05 (the lesson as steps by content); ADR-0001 item 8
-(score-only quiz feedback until a pass or the closing failure); ADR-0015 (PR #356, Proposed: the quiz as a gate);
+(score-only quiz feedback until a pass or the closing failure); ADR-0015 (the quiz as a gate; from #764 no gate, reference-structure.md A764-17);
 `.claude/learner/profile.md` (short and to the point, wants to finish the course); the #525 research
 (`plans/525-research.md`, a working note kept like the #50 ones, cited as "research §n" and "Qn"). The
 learner journal has no UI entry.
@@ -29,28 +29,19 @@ change to Q2 and the refinements below. Each decision has its reason.
 - <a id="A525-2"></a>**A525-2. One URL per step.** `/courses/[courseId]/lessons/[lessonId]/theory`, `/quiz`,
   `/practice`. A step the lesson does not have is the not-found page (way (4) of the `ia.md` page
   inventory, widened to "a step the lesson does not have"). Because each step has its own title and h1
-  (Q1), Back and Forward move between steps, and ADR-0015 checks the gate on the server at each practice
-  entry.
+  (Q1), and Back and Forward move between steps.
 - <a id="A525-3"></a>**A525-3. The bare lesson URL redirects to the derived step** ("Which step the bare
   URL opens"). Dashboard, course page, the lesson links of the rail and of its "Уроки модуля" Sheet, the
   lesson crumb and every older link point at the bare URL, so one rule in one place decides where a learner
   resumes. Because the dashboard cannot know the last step visited (nothing stores
   it, research §1) but can derive the next one from data that exists.
-- <a id="A525-4"></a>**A525-4. Practice is always reachable today; the ADR-0015 gate is one extra state.**
-  Pages are not held for ADR-0015 (Stepan's change to Q2). The practice step works with no gate. The
-  practice step has one more state, `gated` ("closed until the quiz is passed or closed"), and "Далее" on
-  the quiz step one more R1 case; dev builds both only once Stepan accepts ADR-0015 (PR #356). Because
-  the gate is a learning rule Stepan has not yet accepted, and the step pages must ship either way. When a
-  send on the same quiz step passes or closes the quiz, the gate opens at once: "Далее" loses
-  `aria-disabled` and its reason, gets its `href`, and focus stays on the result block (the send's own
-  focus target, `quiz.md` "Focus targets"), because the result is what the learner must read first and the
-  next Tab or the rail reaches "Далее". The gated "Далее" is drawn in no state of its own: it is a line of
-  lesson-quiz's notes-only list ("State budget per page").
+- <a id="A525-4"></a>**A525-4. Practice is always reachable.** The `gated` state and the disabled "Далее"
+  this item held for ADR-0015 are gone. From #764: see reference-structure.md A764-17.
 - <a id="A525-5"></a>**A525-5. The environment starts on practice step entry**, not when any step opens.
   Replaces A10 (`lesson-environment.md` F8). Because the idle stop (`ENVIRONMENT_IDLE_STOP_MINUTES`, 30)
-  would stop an environment started while the learner reads theory, and with the gate the practice may be
-  closed (Q12).
-- <a id="A525-6"></a>**A525-6. Quiz: one question per screen, two modes by size.** Ordinary mode for a quiz
+  would stop an environment started while the learner reads theory (Q12).
+- <a id="A525-6"></a>**A525-6. Quiz: one question per screen, two modes by size.** (From #764,
+  ordinary mode: see reference-structure.md A764-17.) Ordinary mode for a quiz
   of at most `QUIZ_EXAM_SCREEN_ABOVE` questions (12): one question per screen, the heading "Вопрос I
   из Q" with a thin bar (`aria-hidden="true"`: the heading carries both numbers), "Предыдущий вопрос" /
   "Следующий вопрос", "Отправить ответы" on the last question; no navigator, no отметка, no pre-send
@@ -60,7 +51,8 @@ change to Q2 and the refinements below. Each decision has its reason.
   step rail (A525-10). 12 is a heuristic, not contract data: ordinary quizzes have 5-10
   questions and the mock exams 35 (research §2); a `mode` field would need an ADR-0001 change, out of
   #525 (Q4). Revisit when a quiz of 11-20 questions appears (`ia.md` FU42).
-- <a id="A525-7"></a>**A525-7. No per-question right or wrong.** Feedback stays score-only until a pass or
+- <a id="A525-7"></a>**A525-7. No per-question right or wrong.** (From #764: see
+  reference-structure.md A764-17, also for the place of "Пройти заново".) Feedback stays score-only until a pass or
   the closing failure (ADR-0001, ADR-0015; the key never reaches the browser, learning-process). The quiz
   move buttons are renamed in both modes: "Назад" to "Предыдущий вопрос", "Далее" to "Следующий вопрос",
   because the rail's "Далее" now moves between steps and one label has one job (research §5). "К вопросу
@@ -69,7 +61,8 @@ change to Q2 and the refinements below. Each decision has its reason.
   ответы перед новой отправкой: те же ответы потратят ещё одну попытку." Q9 put "Пройти заново" in the
   rail; it sits in the result block instead, because the result block takes focus after the send, the
   rail is folded on narrow screens (A525-10), and one control in one place serves both modes.
-- <a id="A525-8"></a>**A525-8. The frame.** Every page with the header (all but sign-in, sign-up,
+- <a id="A525-8"></a>**A525-8. The frame.** (From #764: see reference-structure.md A764-16 for the
+  header, the sidebar's items and where "Меню" shows.) Every page with the header (all but sign-in, sign-up,
   reset-password; "header" is the bar earlier text calls the top bar): "Академия" (link to the dashboard),
   the button "Меню" (below), the theme toggle "Тёмное оформление", the user menu. Frame pages (dashboard,
   my-courses, catalog, account, not-found) add a sidebar `nav` "Меню" before `main`: "Главная", "Мои курсы"
@@ -92,7 +85,8 @@ change to Q2 and the refinements below. Each decision has its reason.
   stay dark in both. With JavaScript off: light. Because Stepan asked for light by default with dark kept,
   and a third "system" state adds nothing for one user (Q11). Not "тема": the glossary bans it for topics
   (`ia.md` Vocabulary).
-- <a id="A525-10"></a>**A525-10. The rail.** On lesson step pages a `nav` landmark "Навигация по модулю"
+- <a id="A525-10"></a>**A525-10. The rail.** (From #764: see reference-structure.md A764-2 to A764-4 for the
+  rail's content and the list "Уроки модуля"; the landmark, the breakpoint and the step end stay.) On lesson step pages a `nav` landmark "Навигация по модулю"
   right after `main` in DOM order, outside it (no `aside` around it, because the `nav` is already a
   landmark and a wrapper would add a second one with no name): "Далее" (A525-11), "Уроки модуля" (the
   module's visible lessons with their lesson status, each a link to its bare lesson URL, which opens the
@@ -109,8 +103,7 @@ change to Q2 and the refinements below. Each decision has its reason.
   `main` on the theory and quiz steps (`.step-end-nav`): on theory after "Источники" (after the text when
   there are none), on quiz after the review list or after the result block (a failed attempt's result on
   question Q's view, a pass, a closing failure), never while a question with no result is shown. It is a
-  copy of the step header's "Далее" in the same state: the same target, variant and gated form (from
-  ADR-0015, with its own reason id), "Открыть курс" on the course's last step. No step end on the
+  copy of the step header's "Далее" in the same state: the same target and variant, "Открыть курс" on the course's last step. No step end on the
   practice step. Because the lesson 01 text is about 8800 px tall at 375 px and a review list as long, so
   the header's "Далее" is far above the learner who has just finished, while on the practice step the
   working surface is a box of the window's height whose header never scrolls away, and the end of a tab
@@ -120,7 +113,8 @@ change to Q2 and the refinements below. Each decision has its reason.
   step of the last visible lesson of the course it reads "Открыть курс" and opens the course page, because a
   "Далее" with nothing next misleads (Q17). "Далее" never waits on lesson completion, because prerequisites
   are non-blocking (F6) and a lesson with no counted check never completes (ADR-0007 rule 4).
-- <a id="A525-12"></a>**A525-12. Step marks only for the current lesson.** In "Уроки модуля" other lessons
+- <a id="A525-12"></a>**A525-12. Step marks only for the current lesson.** (From #764: see
+  reference-structure.md A764-4; the suffixes stay.) In "Уроки модуля" other lessons
   show their lesson status only; the current lesson's step links carry marks from that lesson's check
   state: quiz ", пройден" (passed) or ", не пройден" (closed); practice ", пройдена" when every counted
   check other than the quiz is passed. Theory never has a mark. Because the bulk read for other lessons is
@@ -129,23 +123,27 @@ change to Q2 and the refinements below. Each decision has its reason.
   курсы", a table with the columns "Курс" (name, link to the course page) and "Прогресс" (the course line,
   "Module and course lines" below); from #536 a course that cannot be read keeps its row with no link (F31
   error states). No last-activity column (DN-4), no lesson modal. Two ways reach it: the
-  sidebar or Sheet item, and the link "Мои курсы" on the dashboard (A525-14). The account page loses its "Мои
+  sidebar or Sheet item, and the link "Мои курсы" on the dashboard (A525-14; from #764: see
+  reference-structure.md A764-16). The account page loses its "Мои
   курсы" section, because one list in two places drifts (Q6).
-- <a id="A525-14"></a>**A525-14. Dashboard: one course.** The "Следующий урок" Card of the Card course
+- <a id="A525-14"></a>**A525-14. Dashboard: one course.** (From #764: see
+  reference-structure.md A764-11, A764-12.) The "Следующий урок" Card of the Card course
   (`ia.md` A218-2), the course line of that course ("Module and course lines") followed by the link "Мои
   курсы" (the second way to my-courses, WCAG 2.4.5), then "Программа обучения": that course's modules as
   subheadings, each with its module line, each with its visible lessons as links (lesson status icon and
-  label), the next lesson marked "Следующий урок". Other courses: the sidebar and "Мои курсы". Course
+  label), the next lesson marked "Следующий урок". Other courses: the sidebar (from #764 the menu "Все курсы") and "Мои курсы". Course
   blocks (A218-1) leave the dashboard. Because the reference dashboard shows one program and the course
   blocks are the long list Stepan disliked (Q16, research §1); the link sits next to the course line because
   that line is the one course of many, and "Мои курсы" is where the others' lines are.
-- <a id="A525-15"></a>**A525-15. Course page.** Keeps slug `catalog` and route. Under the title and
+- <a id="A525-15"></a>**A525-15. Course page.** (From #764: see reference-structure.md A764-13.) Keeps slug `catalog` and route. Under the title and
   description the course line ("Module and course lines"). Modules as groups in course
   order with title and "Чему научитесь" collapsed; lessons as links with number, title, "около N мин" and
   lesson status (icon and label); the next lesson (ADR-0007 rule 8) marked "Следующий урок"; a module with
   no visible lesson reads "Уроки модуля готовятся". The module list with "Доступен" per line and "Другие
-  курсы" (A218-14) go, because each module heading is in the page and every course is in the sidebar.
-- <a id="A525-16"></a>**A525-16. Step header.** The top of `main` on every step page: the breadcrumb
+  курсы" (A218-14) go, because each module heading is in the page and every course is in the sidebar (from #764 in
+  the menu "Все курсы").
+- <a id="A525-16"></a>**A525-16. Step header.** (From #764: see reference-structure.md "Region maps";
+  the h1 texts stay.) The top of `main` on every step page: the breadcrumb
   (course / module / lesson, A218-8), then the h1, which is also the `<title>`: "Теория: <lesson title>",
   "Квиз: <lesson title>", "Практика: <lesson title>"; below the rail breakpoint "Далее" and "Уроки модуля"
   after the h1 (A525-10). The lesson crumb is a link to the bare lesson URL with no `aria-current`, because
@@ -167,7 +165,8 @@ change to Q2 and the refinements below. Each decision has its reason.
   closed disclosure); closed, it would be skipped. Collapsible, because on a second attempt the learner has
   read it and the questions should come first. A lesson with a practice step keeps `task.md` on the
   practice step's Задание tab only.
-- <a id="A525-18"></a>**A525-18. The practice step keeps the internals of `design/pages/lesson/`.** Left
+- <a id="A525-18"></a>**A525-18. The practice step keeps the internals of `design/pages/lesson/`.**
+  (From #764: see reference-structure.md A764-6 to A764-10 for the layout; the internals stay.) Left
   pane "Урок" with tabs "Задание" and "Проверки"; check bar; "Окружение". The environment status bar, check
   bar, Проверки, history (from #35), reset and restart, terminal and editor (from #40) are as the lesson
   prototype draws them. The tabs Теория and Квиз leave the lesson's left pane: they are steps now. The
@@ -191,13 +190,14 @@ that holds, from the lesson status (R5) and the lesson's check state (both read 
 |---|---|---|
 | 1 | finished ("Пройден" or "Не пройден") | theory |
 | 2 | not started (R5) | theory |
-| 3 | started, the lesson has a practice step, and a run exists, or it has no quiz, or its quiz is passed or closed | practice |
-| 4 | started, the quiz is open | quiz |
+| 3 | started, the lesson has a practice step whose checks are not all finished, and a run exists, or it has no quiz, or its quiz is passed (an exam quiz: or closed) | practice |
+| 4 | started, the quiz is not passed (an exam quiz: nor closed) | quiz |
 | 5 | started, otherwise (theory only) | theory |
 
 Why: a finished lesson is revisited to re-read, and opening practice would start an environment for
-nothing (A525-5); a started lesson resumes at the first step still open, which is also the ADR-0015
-order. The query `?tab=` of an older link is mapped, not dropped: `theory` to theory; `task` to practice
+nothing (A525-5); a started lesson resumes at its first unfinished step, the quiz before the
+practice. A learner who skipped the quiz lands on the quiz, except between the first run and the last finished
+check, when the practice is what they are doing. The query `?tab=` of an older link is mapped, not dropped: `theory` to theory; `task` to practice
 (on a lesson with no practice step, quiz); `checks` to `/practice?tab=checks` with `attempt` kept; `quiz`
 to quiz. A step the lesson lacks falls to the derived step of the table, not to not-found, because an old
 link named a tab, not a step. The redirect keeps `next` working for F2 sign-in returns made before #525.
@@ -223,7 +223,7 @@ reading has one answer.
 |---|---|
 | theory step, the lesson has a quiz | quiz step of the same lesson |
 | theory step, no quiz, has practice | practice step |
-| quiz step, the lesson has practice | practice step; from ADR-0015, while the gate is closed, `aria-disabled` with the R1 reason "Практика откроется, когда квиз будет пройден или закрыт", lifted at once by a send on this page that passes or closes the quiz (A525-4) |
+| quiz step, the lesson has practice | practice step, whatever the state of the quiz |
 | the lesson's last step | theory step of the next visible lesson in catalog order, across modules, whatever this lesson's status |
 | the last step of the course's last visible lesson | reads "Открыть курс": the course page |
 
@@ -231,20 +231,21 @@ reading has one answer.
 steps, again at the end of `main` (A525-10, step end); every copy opens the target above.
 
 Mock exams follow the same table: exam A's quiz step opens exam B's theory step; exam B's quiz step reads
-"Открыть курс". "Далее" is a link; in its gated case it is `role="link"`, `tabindex="0"`, no `href`,
-`aria-disabled="true"`, its reason tied by `aria-describedby` (R1); when the gate opens on the page it
-becomes a plain link with its `href`, focus not moved (A525-4).
+"Открыть курс". "Далее" is always a plain link.
 
 ## Module and course lines
+
+From #764: see reference-structure.md A764-2 for the rail and A764-11, A764-12 for the dashboard; the lines hold
+on my-courses and the course page.
 
 One string per figure, one empty-case rule per scope, on every page that shows it. The strings and the
 bar semantics are the ones the dashboard ships; the one change is the module with no counted lesson.
 
 - **Bars**, as the dashboard ships them. Every course bar is the shipped Progress: `role="progressbar"`,
   labelled by its course line (`aria-labelledby`), `aria-valuetext` "N из M" (`progress.md` F18 keyboard
-  path; dashboard acceptance, row "Progress"). Every module bar, the rail's and its Sheet's included, is
-  `aria-hidden="true"` as shipped (`progress.md` "Module row caption (#308)", Place and name; dashboard
-  acceptance, row "Progress"), because its module line already says "N из M уроков". The thin bar of the
+  path). Every module bar, the rail's and its Sheet's included, is
+  `aria-hidden="true"` as shipped (`progress.md` "Module row caption (#308)", Place and name),
+  because its module line already says "N из M уроков". The thin bar of the
   ordinary quiz mode is `aria-hidden="true"` too (A525-6), because the heading "Вопрос I из Q" says both
   its numbers.
 - **Module line** (the rail and its "Уроки модуля" Sheet, each module of the dashboard's "Программа
@@ -260,7 +261,7 @@ bar semantics are the ones the dashboard ships; the one change is the module wit
 - **Course line** (the dashboard under the Card, each "Прогресс" cell of my-courses, the course page under
   its description): "Пройдено уроков: N из M" with its bar, over the course's counted lessons as
   `progress.md` F18.1 counts them; before any pass "Пока нет пройденных уроков" with the bar at 0
-  (`aria-valuetext` "0 из M"), as the dashboard ships it (`progress.md` F18 Empty states, dashboard AC5). A
+  (`aria-valuetext` "0 из M"), as the dashboard ships it (`progress.md` F18 Empty states). A
   course with visible lessons and no counted lesson reads "Платформа пока не проверяет ни один урок курса"
   with no bar; a course with no visible lesson reads "В курсе пока нет готовых уроков". Progress cannot be
   read: "Прогресс недоступен" in the line's place (my-courses per cell, subject to the precedence below; the dashboard and the course page
@@ -282,6 +283,8 @@ suggest there is progress to read in a course with nothing to take (#536 item 3)
 
 ## The two Sheets
 
+From #764: see reference-structure.md A764-4 for "Уроки модуля"; "Меню" stays as written.
+
 "Меню" (the frame Sheet, A525-8) and "Уроки модуля" (the rail Sheet, A525-10) follow one rule. Each is a
 modal dialog named by its button's text ("Меню", "Уроки модуля"). On open, focus goes to its first link.
 Focus is trapped inside; Esc closes it and returns focus to its button; the `F6` cycle is off while it is
@@ -295,7 +298,7 @@ page that arrives.
 A step change is a link navigation from a lesson step page to another lesson step page, directly or
 through the bare lesson URL's redirect. Its sources: "Далее"; a step or lesson link of the rail; a link of
 the "Уроки модуля" Sheet; the lesson crumb; "Пройти квиз" in the quiz check row of Проверки (practice step
-to quiz step); "Открыть квиз" in the practice step's `gated` state (from ADR-0015); "Открыть практику" in
+to quiz step; until #764, see reference-structure.md A764-8); "Открыть квиз" in "Вывод" (reference-structure.md, "Proposed" item 3b); "Открыть практику" in
 the idle stop line on the theory and quiz steps (F36 time limits). Any other link from a lesson step page to a
 lesson step page, of the same lesson or another, whether it names a step or the bare lesson URL, is a step change
 too, including one that opens the step already shown (the lesson crumb or the current lesson's rail link when the
@@ -324,20 +327,21 @@ Source: #525 "Why" (signed-in frame with navigation, light readable look); Stepa
 
 **Steps (5):**
 
-1. F30.1 Learner sees the header: "Академия", "Меню" (lesson step pages always; frame pages only below
-   the sidebar breakpoint), "Тёмное оформление", the user menu (the email).
-2. F30.2 On a frame page at full width, learner sees the sidebar "Меню": "Главная", "Мои курсы", the
-   course links; the item of the page shown has `aria-current="page"`.
-3. F30.3 Learner presses "Меню" (narrow frame page, or any lesson step page); the Sheet "Меню" opens with
-   the same items, focus on its first link ("The two Sheets").
-4. F30.4 Learner follows an item; the Sheet closes at the press, focus returns to "Меню", and the page
-   opens ("Focus after a step change" for focus on arrival).
+From #764 ([A764-16](reference-structure.md#A764-16)):
+
+1. F30.1 Learner sees the header with "Моё обучение" and the menu "Все курсы".
+2. F30.2 On a frame page at full width, learner sees the sidebar "Моё обучение"; the item of the page shown has
+   `aria-current="page"`.
+3. F30.3 Learner opens "Все курсы", or on a narrow page "Меню" (a Sheet, focus on its first link, "The two
+   Sheets").
+4. F30.4 Learner follows an item; the menu or the Sheet closes at the press, focus returns to its button, and the
+   page opens ("Focus after a step change" for focus on arrival).
 5. F30.5 Learner presses "Тёмное оформление"; the page turns dark (pressed) or light (not pressed) at
    once, the terminal frame stays dark, the choice holds on every page and reload in this browser.
 
 **Success:** the chosen page opens; the chosen scheme stays.
 
-**Error states:** the course list cannot be read (root error): the sidebar shows "Главная" and "Мои курсы"
+**Error states:** the course list cannot be read (root error): the menu "Все курсы" holds "Мои курсы"
 only, because the page's own `main` already shows the root error where it applies; browser storage
 refused (private mode): the toggle still works for the page view and the next load is light.
 
@@ -346,12 +350,10 @@ says "В курсе пока нет готовых уроков".
 
 **Exit:** any item, "Академия", the user menu (F3, F26).
 
-**Keyboard path:** the sidebar is a `nav` "Меню", one Tab per link. The Sheet "Меню" follows "The two
-Sheets": a modal dialog named "Меню", focus on its first link on open, trapped, Esc closes it onto "Меню",
-the `F6` cycle off while it is open (R3), closed at the press of a link; the Sheet "Уроки модуля" of the
-step pages follows the same rule (F34-F36). No shortcut key. `F6`
-stops on frame pages: "Верхняя панель" ("Академия"), "Уведомления" (when non-empty), "Меню" (the sidebar,
-when shown: "Главная"), `main`.
+**Keyboard path:** the sidebar is a `nav` named by its title, one Tab per link. "Все курсы" is a menu button:
+arrow keys move, Esc closes it onto the button. The Sheet "Меню": "The two Sheets". No shortcut key. `F6`
+stops on frame pages: "Верхняя панель" ("Академия"), "Уведомления" (when non-empty), "Моё обучение" (the
+sidebar, when shown: "Главная"), `main`.
 
 **Time limits:** session expiry as F2.
 
@@ -360,7 +362,7 @@ when shown: "Главная"), `main`.
 **Goal:** see all my courses and how far I am in each, and open one. Source: #525 gap list ("my courses"),
 research §1 (the reference's "my courses" table); Stepan asked for "Мои курсы" in #223 (`accounts.md` F26).
 
-**Entry:** "Мои курсы" in the sidebar or the Sheet (F30.4); the link "Мои курсы" on the dashboard (F32.2).
+**Entry:** "Мои курсы" in the sidebar, the Sheet or, from #764, the menu "Все курсы" (F30.4).
 
 **Steps (3):**
 
@@ -379,9 +381,9 @@ with no visible or no counted lesson keeps its content line ("Module and course 
 #536 a course that cannot be read (`courses.md` Q2, only its own course): its row keeps its place, "Курс"
 holds the name as plain text, no link ([A218-7](ia.md#A218-7), fallback [ES10](ia.md#ES10)), "Прогресс"
 the muted line "Не удалось загрузить курс", no bar, no retry, whatever progress read (a reload retries;
-the course's link in the sidebar or the Sheet opens its course page, whose course error has "Повторить",
-F33). Because the string is the course error's one name on every page, the account section it replaces
-shipped the same row (#223, `git show c66dd4d:apps/web/components/account/my-courses.tsx`), and the sidebar link keeps the way to the retry, so the row
+the course's link in the sidebar or the Sheet, from #764 in the menu "Все курсы", opens its course page, whose
+course error has "Повторить", F33). Because the string is the course error's one name on every page, the account section it replaces
+shipped the same row (#223, `git show c66dd4d:apps/web/components/account/my-courses.tsx`), and the header menu "Все курсы" (until #764 the sidebar link) keeps the way to the retry, so the row
 is no dead end.
 
 **Empty states:** the course line's empty cases, in the "Прогресс" cell ("Module and course lines").
@@ -408,42 +410,37 @@ learning-process §6 item 1; profile "Known weak spots" (`dashboard.md` F4); #52
 
 **Steps (4):**
 
-1. F32.1 Learner sees the "Следующий урок" Card: course name (small), lesson title (large), the lesson's
-   first outcome as one line, "около N мин", and "Начать" (not started, R5) or "Продолжить".
-2. F32.2 Learner sees the course line of the Card course and the link "Мои курсы", then "Программа
-   обучения": module subheadings, each with its module line ("Module and course lines") and its lesson
-   links (status icon and label), the next lesson marked "Следующий урок".
-3. F32.3 Learner presses the Card button, or a lesson link of the program (or "Мои курсы", F31).
+From #764 (`reference-structure.md` [A764-11](reference-structure.md#A764-11),
+[A764-12](reference-structure.md#A764-12)):
+
+1. F32.1 Learner sees Card 1 with the next lesson and, when the course has a project, Card 2 with it.
+2. F32.2 Learner sees "Программа обучения": every course as a group, its modules with one dot each.
+3. F32.3 Learner presses a card; or a module, and in its dialog a lesson.
 4. F32.4 The bare lesson URL opens the derived step ("Which step the bare URL opens").
 
 **Success:** a lesson step opens.
 
-**Error states:** the course cannot be read: the Card's and the program's place shows "Не удалось
-загрузить курс" with "Повторить" (`ia.md` [ES1](ia.md#ES1) for its focus rules); the root cannot be read:
+**Error states:** no listed course can be read: the place of the cards and the program shows "Не удалось
+загрузить курс" with "Повторить" (`ia.md` [ES1](ia.md#ES1) for its focus rules); at least one can: the cards and
+the program stay, and the broken course shows as in [A764-12](reference-structure.md#A764-12); the root cannot be read:
 "Не удалось загрузить курсы" with "Повторить"; progress cannot be read: "Прогресс недоступен, показан
-первый урок" in the Card, whose button reads "Начать" (no lesson reads as started, R5; `view.ts` `cardOf`
-with no statuses), the course line "Прогресс недоступен" and the program without status icons, module
-lines or "Следующий урок", no retry (a reload retries); from #536 as built, when no listed course counts a
-lesson there is no Card and the course line keeps its content line ("Module and course lines", precedence).
+первый урок" in Card 1 in place of the outcome, Card 2 without its status, no bars, the program without dots,
+no retry (a reload retries).
 
-**Empty states:** first run: the Card reads "Начать" on the first counted lesson, the course line "Пока нет
-пройденных уроков" with the bar at 0, the module lines "0 из M уроков"; everything counted is finished: the end Card ("Все уроки, которые проверяет платформа,
-пройдены" or "... завершены", A218-2) and the program; no visible lesson: the course line's "В курсе пока
-нет готовых уроков" and no program; a course with visible lessons and no counted lesson, when no listed
-course counts a lesson (from #536 as built; otherwise the Card and the program are those of a course that
-counts one): no Card, the course line "Платформа пока не проверяет ни один урок курса" and the program, each
-module line the module row caption alone; the other course and module empty cases: "Module and course lines".
+**Empty states:** first run: Card 1 holds the first counted lesson, Card 2 reads "Не начат", both bars are at 0,
+every dot is empty; everything counted is finished: the end Card ("Все уроки, которые проверяет платформа,
+пройдены" or "... завершены", A218-2), Card 2 and the program; no course has a visible lesson: "В курсе пока нет готовых
+уроков" in the cards' place and no program; visible lessons and no counted lesson in any listed course: "Платформа
+пока не проверяет ни один урок курса" in the cards' place and the program without dots.
 
-**Exit:** the step page; "Мои курсы"; the sidebar.
+**Exit:** the step page; the header; the sidebar.
 
-**Keyboard path:** Tab (when a Card shows): Card button, "Мои курсы", then the program links in order;
-with no Card: "Мои курсы", then the program links; from the F39 dev issue the "Замечания ментора" row
-links follow the program links (`progress.md` F39 keyboard path). `F6` to `main` lands on its first focusable element, by
-state (`apps/web/app/(app)/(frame)/(dashboard)/page.tsx` DOM order; `ia.md` R3): a Card shows: the Card
-button ("Начать" / "Продолжить", "Открыть курс" in the end Card); the course or the root cannot be read:
-"Повторить"; no Card (no listed course counts a lesson): "Мои курсы" after the course line; no visible
-lesson: "Мои курсы" in the Empty; loading: `main` itself (seven `aria-hidden` Skeletons, nothing
-focusable, `ia.md` LD4). Because a tester's `F6` run follows the built DOM, and a landing named for the
+**Keyboard path:** Tab: Card 1, Card 2 (each when it shows), the collapse button of the program, its module
+buttons, then the "Замечания ментора" row links (`progress.md` F39 keyboard path). A module button opens the
+module dialog ([A764-4](reference-structure.md#A764-4) for its focus). `F6` to `main` lands on its first focusable
+element, by state (`ia.md` R3): a Card shows: Card 1's link ("Открыть курс" in the end Card); the root or
+every listed course cannot be read: "Повторить"; no Card: the collapse button; no visible lesson, or loading: `main` itself
+(`ia.md` LD4). Because a tester's `F6` run follows the built DOM, and a landing named for the
 Card alone would fail on a correct app in every state with no Card.
 
 **Time limits:** none.
@@ -453,23 +450,22 @@ Card alone would fail on a correct app in every state with no Card.
 **Goal:** see what the course holds, where I am, and open a lesson. Source: #30 (`catalog.md` F5); #525
 research §1 (course page).
 
-**Entry:** a course link in the sidebar, the Sheet or "Мои курсы"; the course crumb; "Открыть курс"
-(last "Далее", not-found page).
+**Entry:** a course link in the sidebar (from #764 the menu "Все курсы"), the Sheet or "Мои курсы"; the course
+crumb (from #764 the module title above a step's h1); "Открыть курс" (last "Далее", not-found page).
 
 **Steps (3):**
 
+From #764 ([A764-13](reference-structure.md#A764-13), [A764-4](reference-structure.md#A764-4)):
+
 1. F33.1 Learner sees the course title and description, the course line ("Module and course lines"),
-   then each module as a group: number and title, "Чему научитесь" (closed), the lessons.
-2. F33.2 Learner scans a lesson line: number, title, "около N мин", status icon and label (lesson status
-   set), "Следующий урок" on the next lesson, and the note "Сначала пройдите: <lesson title>" where `catalog.md`
-   F6.1's course-page rule ("From #525") puts it: on the next lesson when its prerequisite is not passed,
-   and on a lesson whose missing prerequisite is not the lesson directly above it.
+   then the modules with one dot each.
+2. F33.2 Learner opens a module; its dialog lists the lessons and marks the next one.
 3. F33.3 Learner opens a lesson; the bare URL opens the derived step.
 
 **Success:** a lesson step opens.
 
 **Error states:** as `catalog.md` F5 (course error with "Повторить"; not-found ways; progress error
-"Прогресс недоступен" with the lines and no status; a course with no visible or no counted lesson keeps its
+"Прогресс недоступен" with the modules and no dot; a course with no visible or no counted lesson keeps its
 content line instead, "Module and course lines", precedence).
 
 **Empty states:** no visible lesson: "В курсе пока нет готовых уроков"; a module with none: "Уроки модуля
@@ -477,8 +473,8 @@ content line instead, "Module and course lines", precedence).
 
 **Exit:** a lesson; the sidebar.
 
-**Keyboard path:** one Tab per lesson link and per "Чему научитесь" disclosure; prerequisite links after
-their lesson link.
+**Keyboard path:** Tab: the collapse button, then one stop per module; the dialog:
+[A764-4](reference-structure.md#A764-4).
 
 **Time limits:** none.
 
@@ -487,31 +483,35 @@ their lesson link.
 **Goal:** understand the problem before practising, one thing on the screen. Source: learning-process §1;
 #525; `lesson-environment.md` F7.
 
-**Entry:** the derived step (F32.4, F33.3); "Далее" from the previous lesson; a step link in "Уроки
-модуля".
+**Entry:** the derived step (F32.4, F33.3, a lesson of the module dialog); "Далее" from the previous lesson;
+"Открыть страницу теории" in the dialog "Теория" of the quiz and practice steps
+([A764-5](reference-structure.md#A764-5)), for a lesson already started.
 
 **Steps (4):**
 
-1. F34.1 Learner sees the breadcrumb, h1 "Теория: <lesson title>", "около N мин", "Чему научитесь"
-   (closed), the prerequisite alert when one is not passed (F6.2).
-2. F34.2 Learner reads the text (code blocks with "Копировать", "Источники" at the end), as F7.2-F7.3.
-3. F34.3 Learner uses "Содержание" in the rail (or at the top of the text below the rail breakpoint).
+From #764 (`reference-structure.md` "Region maps", [A764-2](reference-structure.md#A764-2)):
+
+1. F34.1 Learner sees the module title, h1 "Теория: <lesson title>", the prerequisite alert when one is not
+   passed (F6.2).
+2. F34.2 Learner reads the text (code blocks with "Копировать", pictures with a text alternative, "Источники" at
+   the end), as F7.2-F7.3.
+3. F34.3 Learner opens "Содержание урока" in the rail and jumps to a section.
 4. F34.4 Learner presses "Далее" (F38).
 
 **Success:** the learner moves to the next step.
 
 **Error states:** theory.md cannot be read: "Не удалось загрузить текст урока" with "Повторить" (F7 error
-states), the rail still works; course error and not-found: F7 error states.
+states), the rail still works; a picture that does not load shows its text alternative; course error and
+not-found: F7 error states.
 
-**Empty states:** no sources: no "Источники"; no outcomes: no "Чему научитесь".
+**Empty states:** no sources: no "Источники"; a text with no sections: no "Содержание урока".
 
-**Exit:** "Далее"; a step or lesson in "Уроки модуля"; the breadcrumb.
+**Exit:** "Далее"; a step or lesson of the module dialog; the module title above the h1.
 
 **Keyboard path:** Tab through the text controls, then the rail ("Далее" first; the rail follows `main`).
-`F6` stops: "Верхняя панель", "Уведомления", "Урок" (the breadcrumb's first link), "Навигация по модулю"
+`F6` stops: "Верхняя панель", "Уведомления", "Урок" (the module title), "Навигация по модулю"
 ("Далее"; not a stop below the rail breakpoint, where "Далее" is in "Урок"). Arriving by a step change,
-focus is on the h1 ("Focus after a step change"). Below the rail breakpoint the Sheet "Уроки модуля"
-follows "The two Sheets".
+focus is on the h1 ("Focus after a step change").
 
 **Time limits:** while the lesson's environment runs (started on its practice step), the idle warning
 and "Продолжить работу" show here as on the practice step, and the stop replaces it with the idle stop
@@ -519,35 +519,30 @@ line and "Открыть практику" (F36 time limits).
 
 ## F35: Take the quiz step
 
-**Goal:** check understanding of the lesson's concepts. Source: learning-process §2; task.md "Квиз: не
-больше 3 попыток"; #525 and research §1 (one question per screen); ADR-0001 (score-only feedback).
+**Goal:** check understanding of the lesson's concepts. Source: learning-process §2; #525 and
+research §1 (one question per screen); #764, Stepan's decisions of 2026-12-24 (reference-structure.md A764-17).
 
-**Entry:** "Далее" from theory; the derived step; "Квиз" in "Уроки модуля"; "Пройти квиз" in the quiz
-check row of Проверки (practice step); from ADR-0015 "Открыть квиз" in the practice step's `gated` state.
+**Entry:** "Далее" from theory; the derived step; the "Квиз" dot of the module dialog; "Открыть квиз" in "Вывод".
 Each is a step change: focus on the h1 ("Focus after a step change").
 
 **Steps (6):**
 
-1. F35.1 Learner sees h1 "Квиз: <lesson title>", on a lesson with no practice step the open "Задание"
-   block with `task.md` above question 1's view, in both modes (A525-17), the quiz header ("Нужно K из Q", "Попытка A из M"; quiz.md F15.1),
-   and on question 1's view of attempt 1 the quiz rules note under it (quiz.md "Quiz rules note (ADR-0015 item 9, #555)").
-2. F35.2 Ordinary mode: learner answers question 1 of Q under "Вопрос 1 из Q" with a thin bar
-   (`aria-hidden="true"`), presses "Следующий вопрос", and so on; "Предыдущий вопрос" from question 2.
-   Exam mode (Q above 12): the #517 exam screen (quiz.md F15.2-F15.3) with the renamed buttons, the
-   navigator stacked under the question (A525-6).
-3. F35.3 On the last question (ordinary) learner presses "Отправить ответы". Unanswered questions block
-   the send with the error summary "Ответьте на все вопросы: осталось U" and its links, on question Q's
-   view above the options (`quiz.md` "Ordinary mode (#525)").
-4. F35.4 Failed, not closing: the result block takes focus, on question Q's view in ordinary mode:
-   "Верно C из Q. Нужно K.", the description, the line "Измените ответы перед новой отправкой: те же ответы
-   потратят ещё одну попытку." and "Пройти заново" (primary), which opens question 1 with the answers kept.
-5. F35.5 Passed or closing failure: the result and the review (quiz.md F15.5, "Review list (#517)");
-   from ADR-0015 a gated "Далее" opens at once, focus staying on the result block (A525-4).
-6. F35.6 Learner presses "Далее" (F38).
+From #764 the ordinary mode is `quiz.md` "Ordinary mode (#525)"; exam mode (Q above 12) stays the #517 exam
+screen (quiz.md F15.2-F15.4) with the renames and the stacked navigator of A525-6.
 
-**Success:** the quiz is passed or closed and the learner moves on.
+1. F35.1 Learner sees the module title, h1 "Квиз: <lesson title>", on a lesson with no
+   practice step the open "Задание" block (A525-17), and "Вопрос 1 из Q".
+2. F35.2 Learner chooses an answer and presses "Проверить"; right or wrong shows at once.
+3. F35.3 Learner presses "Следующий вопрос", and so on to question Q; there the button opens the result.
+4. F35.4 Failed: the result says the score; learner may read "Теория" over the page and presses
+   "Пройти заново" in the rail (exam mode: while attempts are left).
+5. F35.5 Passed (exam mode: or closing failure): the result and the review (quiz.md F15.5, "Review list (#517)").
+6. F35.6 Learner presses "Далее" (F38), which is open at any moment.
 
-**Error states:** load error "Не удалось загрузить квиз" with "Повторить"; send error "Ответы не
+**Success:** the quiz is passed (exam mode: or closed) and the learner moves on.
+
+**Error states:** load error "Не удалось загрузить квиз" with "Повторить"; ordinary mode: `quiz.md` "Ordinary
+mode (#525)"; exam mode: send error "Ответы не
 отправлены. Попробуйте снова."; refusal "Ответы не приняты: квиз изменился в другой вкладке."; session
 expired: F2, answers restored (quiz.md "Error states"). The quiz notice (P9) shows only while an open menu
 or modal dialog (the user menu, the Sheet "Меню" or the Sheet "Уроки модуля") was focused at the answer,
@@ -555,12 +550,11 @@ because the quiz is always shown on this page and it has no "Окружение"
 
 **Empty states:** none: every quiz has 5-35 questions.
 
-**Exit:** "Далее"; "Уроки модуля"; the breadcrumb.
+**Exit:** "Далее"; the module dialog; the module title above the h1.
 
-**Keyboard path:** radio and checkbox groups as quiz.md "Keyboard path"; Enter never sends or moves.
-"Следующий вопрос" and "Предыдущий вопрос" move focus to the new question heading (quiz.md "Focus on a
-view change"). `F6` as F34; arriving by a step change, focus is on the h1 ("Focus after a step change").
-The Sheet "Уроки модуля" below the rail breakpoint follows "The two Sheets", as on every step page.
+**Keyboard path:** radio and checkbox groups as quiz.md "Keyboard path"; Enter in a group never sends or moves.
+"Следующий вопрос" (exam mode also "Предыдущий вопрос") moves focus to the new question heading (quiz.md "Focus
+on a view change"). `F6` as F34; arriving by a step change, focus is on the h1 ("Focus after a step change").
 
 **Time limits:** no quiz timer (QV1: no quiz declares a limit). While the lesson's environment runs, the
 idle warning shows here as on the practice step, and the stop replaces it with the idle stop line and
@@ -576,38 +570,30 @@ idle warning shows here as on the practice step, and the stop replaces it with t
 
 **Steps (5):**
 
-1. F36.1 Learner sees h1 "Практика: <lesson title>" in region "Урок", tabs "Задание" and "Проверки"
-   (Задание selected unless `?tab=checks`), the check bar, and "Окружение".
+From #764 the page has the regions of `reference-structure.md` "Region maps":
+
+1. F36.1 Learner sees the task in the tab "Задание" (the tab "Вывод" on `?tab=checks`) above the bottom panel.
 2. F36.2 The environment starts on entry (A525-5): "Создаём окружение" or "Запускаем окружение", then
    "Окружение работает" (F8).
-3. F36.3 Learner works in the terminal (F9) and leaves it with `F6` or Ctrl+Shift+. (клавиша Ю).
-4. F36.4 Learner presses "Проверить" and reads the result (F13).
+3. F36.3 Learner edits files (F12) and works in the terminal (F9), looks into "Теория" when needed
+   ([A764-5](reference-structure.md#A764-5)), and leaves either surface with `F6` or Ctrl+Shift+. (клавиша Ю).
+4. F36.4 Learner presses "Проверить" in the tool strip and reads the result in "Вывод" (F13).
 5. F36.5 Learner presses "Далее" (F38).
 
-**Success:** the lesson's checks pass ("Урок пройден").
+**Success:** the lesson's checks pass ("Урок пройден"); with the quiz not passed yet: reference-structure.md,
+"Proposed" item 3b.
 
-**Error states:** every F8-F11 and F13-F14 error state, unchanged. From ADR-0015, `gated`: the quiz is
-neither passed nor closed, the lesson is not finished and no practice run exists: no environment starts;
-`main` shows h1 "Практика: <lesson title>", the text "Практика откроется, когда квиз будет пройден или
-закрыт" and the link "Открыть квиз", which opens the quiz step as a step change (focus on its h1,
-"Focus after a step change"); the rail's "Далее" works as on any last step. `gated` is also reached from an
-open page (#555): a check start (`checks.md` F13) or a terminal ticket (`lesson-environment.md` F9) refused
-`practice-locked` sets no status text and re-renders the step from the server, which shows `gated`; where the
-re-render leaves focus on `body`, on `main` or inside `main`, it moves to the step h1, elsewhere it stays
-(`lesson-practice` acceptance, "practice locked under an open page"). Gate unknown (#555): on a lesson with a quiz
-and a practice step whose check state cannot be read, the practice step shows only
-"Не удалось загрузить практику" (`<title>` and h1) with "Повторить" (`ia.md` R2 page-level retry table); a lesson with no quiz keeps
-`checks.md` B28.
+**Error states:** every F8-F11 and F13-F14 error state, unchanged. The check state cannot be read, with or without
+a quiz: the workspace opens and "Вывод" shows `checks.md` B28.
 
-**Empty states:** no run yet: the Проверки empty text (F13, F19).
+**Empty states:** no run yet: the empty text of "Вывод" (F13, F19).
 
-**Exit:** "Далее"; "Уроки модуля"; the breadcrumb. Leaving the step does not stop the environment; the idle
+**Exit:** "Далее"; the module dialog. Leaving the step does not stop the environment; the idle
 stop does.
 
-**Keyboard path:** R3 regions on this page: "Верхняя панель", "Уведомления", "Урок", "Проверка",
-"Окружение", "Навигация по модулю" (when the rail shows, after `main`). Ctrl+B is never bound. Arriving
-by a step change, focus is on the h1 ("Focus after a step change"); the Sheet "Уроки модуля" follows "The
-two Sheets".
+**Keyboard path:** the `F6` regions and their landings: [A764-10](reference-structure.md#A764-10); the tool
+strip: [A764-6](reference-structure.md#A764-6). Ctrl+B is never bound. Arriving by a step change, focus is on
+the visually hidden h1 ("Focus after a step change"), and the next Tab reaches the first control of `main`.
 
 **Time limits:** environment idle stop `ENVIRONMENT_IDLE_STOP_MINUTES` (30) with the warning
 `ENVIRONMENT_IDLE_WARNING_MINUTES` (5) before it, non-modal in "Уведомления" with "Продолжить работу"
@@ -620,7 +606,8 @@ lesson) the environment stops with no warning, files kept.
 
 The stop, by step type. On the practice step: F10.3 as written (the status bar "Окружение остановлено. ..."
 with "Запустить снова"; focus from the warning to "Запустить снова", or to the switch tab "Окружение" in
-one-pane mode with "Урок" shown, `ia.md` R2 item 5). On the theory and quiz steps, which draw no status bar:
+one-pane mode with "Урок" shown, `ia.md` R2 item 5; from #764 always to "Запустить снова", see
+reference-structure.md A764-9). On the theory and quiz steps, which draw no status bar:
 the warning's text in "Уведомления" is replaced, in the same container and announced once as the warning
 was, by the idle stop line "Окружение остановлено. Файлы в рабочей папке сохранены." with the link
 "Открыть практику" (the lesson's practice step). If focus was in the warning, it moves to that link (R2
@@ -681,7 +668,7 @@ page.
 
 **Success:** the next step, lesson or the course page opens.
 
-**Error states:** from ADR-0015 the gated case (R1 reason, nothing opens); the next lesson's course read
+**Error states:** the next lesson's course read
 fails after the press: that page's course error.
 
 **Empty states:** none: every step page has "Далее" or "Открыть курс".
@@ -707,7 +694,7 @@ acceptance). Tokens: no value must change for light by default (research §4); `
 Not built: rating stars; "Подсказка" in the rail (the mentor UI is not shipped, R6); "Моё решение";
 projects, leaderboard, challenges, marketing pages; last activity on "Мои курсы"; a lesson table modal;
 step marks for other lessons; theory-read marks; file tree and editor beside the task (F12 stays #40);
-instant per-question quiz feedback; quiz attempt history on a lesson with no practice step (F19 lives in
+instant per-question quiz feedback (built from #764); quiz attempt history on a lesson with no practice step (F19 lives in
 Проверки of the practice step; a "Последние попытки" row of such a lesson links its quiz step with no
 `attempt`, or the bare lesson URL when the lesson has no quiz step either, `ia.md` Navigation model "Attempt
 deep link").
@@ -729,29 +716,29 @@ and check state (both exist); "Далее" reads the course tree.
 
 ### State budget per page
 
-At most five named states per page; the author draws these, and every other case is one line in the
+The rows of dashboard, catalog and the three lesson steps list the states drawn in #764.
+
+At most five named states per page (#764 draws more, one per structure to compare); the author draws these, and every other case is one line in the
 page's acceptance notes.
 
 | Page | States |
 |---|---|
-| dashboard | `default` (in progress, "Продолжить"), `first-run` ("Начать", "Пока нет пройденных уроков", module lines "0 из M уроков"), `all-done` (end Card), `no-lessons` ("В курсе пока нет готовых уроков"), `error` (course or root cannot be read) |
+| dashboard | `default`, `first-run`, `all-done`, `no-project`, `error`, `dialog` |
 | my-courses | `default`, `first-run` ("Пока нет пройденных уроков" in every row, both drawn courses count lessons), `course-empty` (a course with no visible or no counted lesson), `progress-error`, `error` (root) |
-| catalog | `default` (next lesson marked), `first-run`, `prerequisite` (the next lesson's note "Сначала пройдите", `catalog.md` F6.1), `no-lessons`, `error` (course error) |
-| lesson-theory | `default` (theory, quiz, practice), `last-lesson` ("Открыть курс"), `prerequisite`, `narrow` (rail folded into the step header), `text-error` |
-| lesson-quiz | `question` (ordinary, question 1), `failed` (result with "Пройти заново"), `review` (passed, "Далее" to the practice step), `load-error`: these four on lesson 01 of `ai-for-developers`, the same lesson as lesson-theory `default` and lesson-practice, so the theory, quiz, practice walk clicks through one lesson; `exam` (exam screen, 35 questions, question 1 under the open "Задание" block of a mock exam, A525-17), the only state with the "Задание" block: the block on an ordinary quiz-only lesson is a notes line |
-| lesson-practice | `default` (environment running, before a run), `starting` (first visit, "Создаём окружение"), `result` (after a run, Проверки shown), `env-error` (Docker not running), `gated` (from ADR-0015) |
+| catalog | `default`, `error` (course error) |
+| lesson-theory | `default`, `short-text`, `contents-open`, `last-lesson` ("Открыть курс"), `prerequisite`, `text-error` |
+| lesson-quiz | `question`, `right`, `wrong`, `attempt-failed`, `passed`, `theory-open`; `exam` (question 1 under the open "Задание" block of a mock exam, A525-17), the only state with that block: the block on an ordinary quiz-only lesson is a notes line |
+| lesson-practice | `default`, `file-open`, `result` ("Вывод" after a run), `starting`, `env-error`, `quiz-left` (the quiz still to pass), `theory-open`, `dialog` |
 
 From #536, two frame-page cases stay notes-only, because both pages are at the cap: my-courses, a course
 that cannot be read (F31 error states); dashboard, loading (`ia.md` "Rules (#218)" row "loading", seven
 `aria-hidden` Skeletons as #334 shipped them).
 
-Notes-only cases, for the acceptance notes: session expired (F2), idle warning (F10; on all three step
+Notes-only cases, for the acceptance notes (as of #525; from #764 each page's acceptance notes list its own): session expired (F2), idle warning (F10; on all three step
 pages, F36 time limits), the idle stop line with "Открыть практику" (theory and quiz steps, F36 time
 limits), quiz closing failure, blocked send (ordinary: error summary on question Q),
 sending, refusal, quiz notice, closed check, check-state error, one-pane mode (practice below 1024 px),
-dark scheme of every state, the Sheet "Меню" open, the Sheet "Уроки модуля" open; lesson-quiz also the
-gated "Далее" (from ADR-0015, A525-4: its reason under it, and the same page after a passing send with
-the link enabled), the "Задание" block folded, and the "Задание" block above the ordinary question card of a
+dark scheme of every state, the Sheet "Меню" open, the Sheet "Уроки модуля" open; lesson-quiz also the "Задание" block folded, and the "Задание" block above the ordinary question card of a
 quiz-only lesson (drawn above the exam screen in `exam`).
 
 ## Superseded statements
@@ -790,13 +777,13 @@ stands; the rows under `design/pages/` get theirs from the product designer in t
 | `lesson-environment.md` header, F7 | tabs Теория, Задание, Проверки, Квиз on one page | A525-18 |
 | `dashboard.md` F4.3 | "Продолжить" opens Задание | the bare URL (A525-3) |
 | `catalog.md` F5.1, F5.4 | module list with "Доступен"; the lesson opens on Теория | A525-15, A525-3 |
-| `courses.md` F20, F21; `ia.md` "Several courses (#218)": A218-1, A218-4 to A218-6, A218-14, "Rules (#218)" rows "dashboard order", "course block", "Tab order in `main`, `F6`", "ways to a catalog" | course blocks on the dashboard; "Другие курсы"; the ways to a catalog | A525-14, A525-15, the sidebar (pointer at the head of that section) |
+| `courses.md` F20, F21; `ia.md` "Several courses (#218)": A218-1, A218-4 to A218-6, A218-14, "Rules (#218)" rows "dashboard order", "course block", "Tab order in `main`, `F6`", "ways to a catalog" | course blocks on the dashboard; "Другие курсы"; the ways to a catalog | A525-14, A525-15, the sidebar, from #764 the menu "Все курсы" (pointer at the head of that section) |
 | `accounts.md` F26.2-F26.3 | "Мои курсы" on the account page | A525-13 |
 | `auth.md` F2.2, F2.4 | "current path with tab", back on the same tab | the step path with its query |
 | `progress.md` F18.3 | row link `?tab=checks&attempt=`; a row of a lesson with no counted check opens Теория or Задание | the practice step link above; the Задание tab, or the quiz step, or the bare lesson URL (`ia.md` "Attempt deep link") |
 | `progress.md` F18.2 on the dashboard | the module status "Доступен" for a module with no counted lesson | "Module and course lines" |
 | `progress.md` "Module row caption (#308)", When it shows | the caption "not on a "Доступен" row (C is 0)" | "Module and course lines": the caption alone over the visible lessons of a module with no counted lesson |
-| `quiz.md` "Pre-send summary", "Sending", "Which view shows" | the retry line and "К вопросу 1" in the exam's pre-send summary, "К вопросу 1" the primary Button there | A525-7: both in the result block as the line and "Пройти заново", in both modes; while it shows "Отправить ответы" is secondary |
+| `quiz.md` "Pre-send summary", "Sending", "Which view shows" | the retry line and "К вопросу 1" in the exam's pre-send summary, "К вопросу 1" the primary Button there | A525-7: the line in the result block; "Пройти заново" from #764 in the rail (reference-structure.md A764-17); while the failed result shows "Отправить ответы" is secondary |
 | `quiz.md` quiz check row ("Пройти квиз"), "Loading", "Answer while the learner is away", "Focus targets" rows "Пройти квиз" and "the first quiz load fails" | "Пройти квиз" selects the Квиз tab, sets `?tab=quiz` and focuses the panel heading `h2` | "Focus after a step change": it opens the quiz step, focus on its h1 |
 | `lesson-environment.md` F10.3; `ia.md` R2 "Focus after a background change" item 5 and "Focus when a focused alert disappears" | the stop shown only by the status bar with "Запустить снова", focus from the warning to "Запустить снова" | F36 time limits, "The stop, by step type": on the theory and quiz steps the idle stop line with "Открыть практику", focus to that link |
 | `design/pages/lesson/` | layout: tabs, one page | A525-18: normative for internals only; its acceptance notes get a header line saying so (product designer) |

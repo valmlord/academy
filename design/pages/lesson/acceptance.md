@@ -1196,7 +1196,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     - Roving keys: the navigator group "Вопросы" is one Tab stop, entered on the shown question's button
       ("К отправке" in the summary); Left and Right move by one, Home goes to button 1, End to "К отправке",
       Enter or Space activates. The review switch "Показать" (ToggleGroup, single, `role="radio"` items) is one
-      stop; the arrow keys move and select, Enter or Space selects. No other key moves between questions.
+      stop; the arrow keys move focus, Enter or Space selects. No other key moves between questions.
     - Lock while sending: "Назад" and "К вопросу 1" of the summary, every navigator button and every entry
       of the summary lists are `aria-disabled="true"`, do nothing, stay in the Tab order; leaving the panel
       stays unlocked.

@@ -20,12 +20,16 @@ the quiz step the Квиз tab (F35), and the practice step keeps everything els
 pane's tabs "Задание" and "Проверки" (F36, A525-18). Layout by width, one-pane mode, F8-F12 and every rule
 below hold on the practice step; "the lesson page" in them reads "the practice step", except F10's idle
 warning, which every step page of the lesson shows while its environment runs (A108-8).
+From #764: see reference-structure.md A764-9 and A764-10 for the status bar, the tabs and the split handles, and
+"Region maps" for F7.1's header.
 
 "Окружение" (English: environment) is the running container, "рабочая папка" is its files (decision A1 in
 the #50 design notes). A lesson without the `workspace` field in `lesson.yaml` has no environment and no
 "Окружение" region; the left pane takes the full width.
 
 ## Layout by width (decision A8)
+
+From #764: see reference-structure.md "Region maps" and "Narrow widths".
 
 For the lesson page whose course was read. While the course cannot be read there are no panes, no switch
 and no check bar at any width: `main` holds only the course error, in the catalog's column (F7 error states).
@@ -207,8 +211,7 @@ create, start); ADR-0002; G2.
 automatically, because the learner opened the lesson to practise, #31 create is idempotent, and starting
 while the learner reads hides the wait (decision A10). From #525 A10 is superseded: the environment starts
 when the practice step opens, never on the theory or quiz step, because the idle stop would end an
-environment started while the learner reads and, from ADR-0015, the practice may be closed
-(`frame-and-steps.md` A525-5); in the `gated` state nothing starts.
+environment started while the learner reads (`frame-and-steps.md` A525-5).
 
 **Steps (4):**
 
@@ -393,15 +396,6 @@ by keyboard.
   icon, no one-pane switch suffix, "Действия" items and "Проверить" stay enabled, the key hint stays, the
   terminal frame stays solid with the cursor shown ([A108-5](#A108-5)); keys typed into it go nowhere.
   "Открыть здесь" takes the session back with its output, and the other tab now shows this state.
-- Practice locked (#555): a terminal ticket refused `practice-locked` on open, renewal or reconnect (a content
-  change locked the quiz gate while the practice page was open, ADR-0015 item 3). It is not `start-failed`: no
-  retry, no "Не удалось запустить окружение." and no status bar text; the page re-renders from the server, which
-  shows `gated` (`frame-and-steps.md` F36 Error states), so the terminal, the tabs and the check bar go with the
-  working surface. Where the re-render leaves focus on `body`, on `main` or inside `main`, it moves to the step h1;
-  in the header, the rail or an open Sheet it stays and nothing is announced; if an open Sheet's trigger is gone
-  when the Sheet closes, focus goes to the step h1 (`lesson-practice` acceptance, "practice locked under an open
-  page"). The environment keeps running until the idle stop (F10); the gated page shows none of it, as a reload
-  does. Because the server has just said the step is gated, and a "Повторить" would be refused again.
 - Session expired: F2. The status bar keeps the text it showed, notes included, without its status action
   ([A108-7](#A108-7)). When the 401 answers the call or the ticket of a status action or a "Действия" item
   before anything was started, restarted or reset, that text is the text of the current state at the answer
@@ -491,7 +485,7 @@ runs, and on the theory and quiz steps the stop replaces it with the idle stop l
 Source: task.md "Сброс урока или рабочей папки счётчик не обнуляет" (L1, L3; research §4); #31 (stop,
 delete, recovery).
 
-**Entry:** "Действия" menu in the "Окружение" status bar.
+**Entry:** "Действия" menu in the "Окружение" status bar. From #764: see reference-structure.md A764-9.
 
 **Steps (4):**
 
@@ -547,6 +541,9 @@ cancels. While the menu or the dialog is open `F6` does nothing, as while any me
 "Сбросить рабочую папку" (assumption A11 in the #50 design notes).
 
 ## F12: Edit files in the editor (M4)
+
+From #764: see reference-structure.md A764-14 for the steps and states on the page; how the editor is built is
+open ("Proposed" there, item 1).
 
 **Goal:** edit the working folder's files in a full editor next to the terminal, and get back to the lesson
 with the keyboard. Source: learning-process §1 ("Editor: code-server (arrives in M4)"); #40; #73 ("Edit

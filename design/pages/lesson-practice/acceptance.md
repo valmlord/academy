@@ -1,191 +1,149 @@
 # Lesson practice step: acceptance notes
 
-From #525 (`design/flows/frame-and-steps.md` A525-5, A525-18, F36, F38). The practice step is its own page. Its
-internals (environment, status bar, check bar, Проверки, history, actions, reset dialog) are those of
-`design/pages/lesson`, which stays normative for them; only the layout is new here.
+From #764 the practice step is one workspace: files, lesson, environment, tool strip, rail. Structure, order and
+decisions: [reference-structure.md](../../flows/reference-structure.md) (A764-n below), normative. What a check row, a
+history row, an environment text or a refusal says stays in `checks.md`, `progress.md`, `lesson-environment.md` and
+`design/pages/lesson`; only its place is new.
 
 ## Route
 
-`/courses/<course>/lessons/<lesson>/practice`, optional `?tab=checks&attempt=`, signed in only. `<title>` equals the
-h1 "Практика: <lesson title>". The bare lesson URL opens this step for a started lesson with a practice step when a
-run exists, or no quiz, or the quiz is passed or closed.
+`/courses/<course>/lessons/<lesson>/practice`, optional `?tab=checks&attempt=` (opens "Вывод"), signed in only.
+`<title>` equals the h1 "Практика: <lesson title>". When the bare lesson URL opens this step: `frame-and-steps.md`
+"Which step the bare URL opens".
 
 ## Prototype
 
-`design/pages/lesson-practice/prototype.html`. States by `#state-<name>`; the "Prototype states" bar is prototype
-chrome.
+`design/pages/lesson-practice/prototype.html`; states by `#state-<name>`, the "Prototype states" bar is prototype chrome.
+Sample: `ai-for-developers` module 00, lesson 02. Task, theory and files are the lesson's own; `harness.py` holds a
+learner's half-done solution, and the grader message is the real check's answer to it.
 
-Sample data: `ai-for-developers` module 00, lesson 01 "Модель, уровень ризонинга и локальные модели": checks
-"Маршрутизация 6 задач: уровень модели, effort, запуск и ограничение" (10 attempts) and the quiz "Квиз: effort,
-поверхности и локальные модели" (passed, 0 of 3 failed attempts). `task.md` as in `course/`. Lesson 01 reads "В
-процессе" in `default`, `starting`, `result` and `env-error`; in `gated` the quiz is open (no attempt) and lesson 01
-reads "Не начат".
-
-Prototype limits:
-- `default` is the landing state of the dashboard's and course page's "started lesson" links: the environment is
-  already running, Задание selected, no run yet. The app shows `starting` first on a cold entry (A525-5).
-- `?arrive=step` focuses the h1 on load (step change stand-in).
-- "Проверить" opens `result`; "Перезапустить окружение" and "Сбросить" go back to `default`; "Повторить" in
-  `env-error` opens `starting`.
-- `gated` drops `data-width="full"` by a page script, since it has no working surface.
-- The lesson crumb and lesson 01's row follow frame-and-steps.md "Which step the bare URL opens": in `default`,
-  `starting`, `result` and `env-error` lesson 01 is started with the quiz passed (row 3), so they open this page; in
-  `gated` it is "Не начат" (row 2), so they open lesson-theory `#state-default`. A link to this page keeps the state
-  it is pressed in: the current "Практика" in `gated` carries `#state-gated`; in the four other states the step
-  header, the rail and the Sheet are shared, so a page script writes the pressed state into those links
-  (`data-keep-state`).
-- lesson-quiz draws the same lesson 01: "Квиз, пройден" in the rail and the Sheet opens its `#state-review`; in
-  `gated` the rail's "Квиз" and "Открыть квиз" open its `#state-question` (attempt 1, quiz open). "Теория" opens
-  lesson-theory `#state-default`; "Далее" opens lesson 02's theory (`#state-prerequisite`).
+Prototype limits (`harness.py` is an open tab from the start, as if opened before):
+- The working folder's tree and files are static. "Новый файл" and "Новая папка" add a tree row only; "Поиск в файлах" matches
+  names; "Обновить" does nothing; what is typed is not kept; after "Сбросить" a reopened `harness.py` still holds the solution.
+- "Проверить" opens `result` at once, with no running phase; in `quiz-left` it stays there. `quiz-left` still shows the half-done `harness.py`. "Повторить" opens `starting`, which does not end by
+  itself. "Перезапустить окружение" and "Сбросить" open `default`.
+- The terminals and "Режим для экранного диктора" do not react. Toggles, splitters and tabs are not kept after a reload.
+- The tree search result is shown but not announced; the app announces it (A764-14).
+- A file tab closes with Delete or the pointer only: "Закрыть <file>" is `aria-hidden` here, so a touch screen reader user cannot
+  close a tab. In the app the close button must be exposed with the accessible name "Закрыть <file>".
+- `task.md` is drawn without its two quiz paragraphs (one step per page). The theory dialog holds an excerpt.
+- The step pages draw lesson 02 only, so links to other lessons, "Далее" included, land on lesson 02's pages.
 
 ## Flows
 
-| Step | Element (`data-step`) |
-|------|-----------------------|
-| F36.1 | `.step-header` in region "Урок" |
-| F36.2 | `.env-status` |
-| F36.3 | the hint "F6 или Ctrl+Shift+. (клавиша Ю): следующая область" |
-| F36.4 | "Проверить" |
-| F36.5 | the rail's "Далее" |
-| F7.4 | the Задание tab panel |
-| F8.1 | the "Создаём окружение" placeholder |
-| F8.2 | the Терминал panel |
-| F8.4 | the status bar |
-| F9.1, F9.2, F9.3 | terminal group, its output, the split handle |
-| F11.1 to F11.4 | "Действия", "Перезапустить окружение", the reset dialog, "Сбросить" |
-| F13.3, F13.4, F13.5 | the check list after a run, the check bar status, the failed row's message |
-| F30.1, F30.3, F30.4, F30.5 | header, "Меню", "Главная", theme toggle |
-| F40.1 to F40.3 (from #613) | not drawn here (no bug-hunt lesson in this sample): the key block of a passed or closed bug-hunt check sits in Проверки after the check list and before the history; drawn and specified in `design/pages/lesson` (`#state-key-*`, AC133-AC139) |
+F36.1 and F7.4 "Задание" and its panel; F36.2 the hidden status element; F8.1, F8.2, F8.4 the terminal and region 3's line;
+F36.3 the keys text; F12.5 "Клавиши"; F36.4 "Проверить"; F13.3 to F13.5 and F19.1, F19.2 the parts of "Вывод"; F36.5
+"Далее"; F9.1 to F9.3 the terminal, its output, the splitter "Высота нижней панели"; F11.1 to F11.4 "Действия", restart, the
+reset dialog, its "Сбросить"; F12.1 to F12.4 `harness.py` in the tree, its tab, the editor, the unsaved mark; F30.1, F30.3 to
+F30.5 the header. The elements carry `data-step`.
+Not drawn: F40 (no bug hunt in this lesson; the key block comes after the history, A764-8), F10 (idle warning).
+F12.6 has no `data-step`: it is a key press with no control of its own; it lands on the file's tab (F12.2), and Tab goes on to the editor (F12.3).
 
 ## Status
 
 Status: ready
 
+**Proposed, waiting for Stepan** ([Proposed](../../flows/reference-structure.md#proposed)): how the editor is built (item 1) and
+"Терминал 2" (item 2, amends ADR-0011), the line of `quiz-left` (item 3b). All are drawn as recommended; dev starts none before its decision.
+
 ## Purpose
 
-Do the task in the environment and pass the checks; "Проверить" is the one primary action (A525-3).
+Do the task and check it without leaving the page (F36).
 
 ## Layout and breakpoints
 
-- Frame as `lesson-theory`. `.step-layout[data-width="full"]`: `main` takes the full width beside the rail (from 80rem)
-  and holds one bordered `.lesson-layout` (`radius-xl`) that fills the window under the header (`design/system/proto.css`
-  "Composition: practice working surface": height `100vh` minus the header and `space-10`, min 34rem).
-- From 1024 px two panes: left, region "Урок" (`aria-label`, so no heading precedes the h1): breadcrumb, h1, the step
-  nav (below 80rem), then tabs "Задание" and "Проверки"; the check bar under it; the split handle; right, region
-  "Окружение": status bar with "Действия" and the F6 hint, tab "Терминал", the terminal.
-- Below 1024 px one pane with the switch "Урок" / "Окружение" (`lesson-environment.md` one-pane mode); the check bar
-  stays under the lesson pane.
-- Rail: "Далее" outline (practice's primary is "Проверить"), "Уроки модуля", the list with "Практика" current.
-- No `.step-end-nav` (the step end "Далее" of theory and quiz): the working surface is a box of the window's height,
-  so the step header never scrolls away, and the end of a tab panel is not the end of the step
-  (`design/system/README.md` "Frame and step layout (#525)").
-- `gated`: no lesson layout; the reading column holds the step header and the gate block.
+- From 1024 px: one window high under the header, no page scroll, no cards, no margins, 1px separators; each region
+  scrolls by itself. Left to right: "Файлы" (19%), the centre, "Инструменты" (38px), the rail (196px, from 1280 px). The
+  centre: "Урок" on top (65%), "Окружение" below (35%).
+- 1024 to 1279 px: the rail's controls are one row above the workspace (A764-2 order). Below 1024 px (375, 768): "Narrow
+  widths" of A764.
 
 ## Components
 
-As `design/pages/lesson` for the internals (Tabs, status bar, Dropdown "Действия", AlertDialog, check rows, check bar,
-resizable handle, terminal), plus the frame and rail of #525, Empty (gate block).
+`design/system/README.md` "Frame, steps and workspace (#764)". shadcn: Tabs (two strips), Tooltip, Popover ("Клавиши"),
+DropdownMenu ("Все курсы", "Действия"), Dialog (module, theory), AlertDialog (reset), Sheet ("Меню", "Файлы"), Resizable
+(two), Collapsible (check and history rows), Progress, Table, Button. Own: toolbar, tree, file tab, editor, terminal.
 
 ## States
 
-| State | What shows | Data |
-|---|---|---|
-| `default` | environment running, Задание selected, "Проверить" enabled, no run | quiz passed, no run; rows "Не запускалась" and "Пройдено" |
-| `starting` | "Создаём окружение" with spinner and timer; "Проверить" `aria-disabled` with the reason "Окружение запускается, проверка станет доступна после запуска"; "Действия" items disabled | first visit |
-| `result` | Проверки selected, the routing row failed and open with no press (`checks.md` "When a row is open"; "2 из 6 карточек неверны.", "Неудачных попыток: 1 из 10"), the passed quiz row closed, the check bar "Пройдено: 1 из 2" and "Открыть результаты" | one failed run |
-| `env-error` | status "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить"." with "Повторить" and "Подробности" ("docker-unavailable"); "Проверить" disabled, reason "Сначала запустите окружение", and "К окружению" | Docker down |
-| `gated` | h1, "Практика откроется, когда квиз будет пройден или закрыт" and "Открыть квиз" (default Button-styled link); no environment starts; rail "Далее" outline. Also reached from an open page: a check start or a terminal ticket refused `practice-locked` re-renders the step as `gated` (notes-only case "practice locked under an open page") | quiz neither passed nor closed, no run |
+| State | What shows |
+|---|---|
+| `default` | "Задание" above "Инструкция"; tree shown; "Вывод" has the one row "Не запускалась" and no history |
+| `file-open` | `harness.py` with the unsaved mark, selected in the tree; "Терминал 1" below |
+| `result` | "Вывод": "Пройдено: 0 из 1", the failed row open, one attempt in the history |
+| `quiz-left` | every check green, the quiz not passed: "Вывод" starts with "Проверки пройдены. Чтобы завершить урок, пройдите квиз" and the link "Открыть квиз" in place of the count; the row "Пройдено", two attempts; the rail keeps "Завершено" with "1 / 6", not raised by this lesson, and the rail row has no check icon |
+| `starting` | line "Создаём окружение" with the timer; no tree; A764 "Unusual states"; what needs the environment is disabled |
+| `env-error` | the same with the Docker text, "Повторить" and "Подробности" |
+| `theory-open` | the theory dialog over `default` (A764-5) |
+| `dialog` | the module dialog over `default` (A764-4): lesson 04 has no quiz (empty cell), lesson 03 has its practice closed (crossed practice dot) and its quiz not passed (empty dot) |
 
-`gated` is built only after ADR-0015 (PR #356) is accepted. Until then the practice step opens whatever the quiz
-state, as today.
-
-Notes-only cases (unchanged from `design/pages/lesson` and the flows): "Запускаем окружение", slow start, start
-failed, image missing, limits, no workspace, reconnecting, idle warning (F10) and the stop (F10.3: the status bar
-"Окружение остановлено. ..." with "Запустить снова"; focus from the warning to it), the reset dialog open, session
-expired, check-state error, closed check, history, from #613 the key block of a bug-hunt check (`checks.md` F40),
-one-pane mode, dark scheme, the Sheets open.
-
-Notes-only cases of the quiz gate (`frame-and-steps.md` F36 Error states; `checks.md` F13; `lesson-environment.md` F9):
-- Gate unknown: on a lesson with a quiz and a practice step whose check state cannot be read, the step shows only
-  the load error: `<title>` and h1 "Не удалось загрузить практику" in a destructive Alert with "Повторить" (the
-  course error composition with its own title); no rail, no step header, no task, no check bar, no environment;
-  "Меню" in the header stays. "Повторить" reloads the step (`ia.md` R2 page-level retry table): loaded, focus on the
-  step h1 ("Практика: <lesson title>", also in `gated`) and `<title>` that h1; failed again, focus on the error h1 and
-  `<title>` "Не удалось загрузить практику"; the lesson gone after a deploy, the not-found h1. A lesson with no quiz
-  keeps the check-state error in Проверки (B28).
-- Practice locked under an open page: a check start ("Проверить") or a terminal ticket (open, renewal, reconnect)
-  refused `practice-locked` sets no check bar status line text and no environment status bar text, and the page
-  re-renders from the server as `gated` (or as the open step, if the gate opened in between; or as the gate-unknown
-  error, if the read fails). While that refresh is pending, further "Проверить" presses are ignored: no second start,
-  no text. The terminal does not retry and does not show "Не удалось запустить окружение.". Focus, by where the
-  re-render leaves it: on `body`, on `main` or inside `main`, it moves to the step h1 (the pressed "Проверить" is
-  gone with the working surface, so this is the usual case); elsewhere (header, rail, an open Sheet) it stays and
-  nothing is announced; if an open Sheet's trigger is gone when the Sheet closes, focus goes to the step h1. The
-  environment keeps running until the idle stop; the gated page shows none of it, as a reload does.
+Notes only:
+- A run is going: F13.2, F13.3 in "Вывод"; "Проверить", "Сбросить" and "Перезапустить окружение" disabled, "Дождитесь окончания проверки".
+- Save failed, file changed in the terminal, too large or not text, search results, no files: A764-14.
+- Other environment and terminal texts: A764-9, F8 to F10. Idle warning: "Уведомления", or the open theory dialog (A764-5).
+- Theory text not loaded: A764-5. Progress not read: no "Завершено" (A764-2). Marks not read: empty dots (A764-4).
+- Lesson passed: check icon and ", пройден" on the rail row (A764-2). Last step of the course: "Открыть курс" (F38.3).
+- Check state not read: the workspace opens, "Вывод" shows `checks.md` B28; a retry that succeeds focuses
+  the hidden heading "Проверки" (`#checks-heading`, `tabindex="-1"`).
 
 ## Interactions and keyboard
 
-- Arrival by a step change focuses the h1 (inside region "Урок"), also when the link opens the step already shown:
-  the lesson crumb and lesson 01's row open this page in `default`, `starting`, `result` and `env-error` and still
-  move focus to the h1, in the state they are pressed in; in `gated` they open the theory step (lesson 01 is "Не
-  начат"), and the current "Практика" reopens `gated` with focus on the h1. "Открыть практику" from the
-  idle stop line of the theory or quiz step lands here, and entering starts the environment ("Запускаем окружение").
-- "Проверить" runs the checks; the result selects Проверки and announces "Пройдено: 1 из 2" in the check bar.
-- "Открыть результаты" selects Проверки and focuses its h2.
-- "К окружению" shows the environment pane and focuses the status action.
-- F6 / Ctrl+Shift+. cycles header, "Уведомления", "Урок", "Проверка", "Окружение", rail.
-- "Открыть квиз" (`gated`) opens the quiz step, a step change (focus on its h1).
+- "Проверить" saves open changes, starts the run and selects "Вывод"; focus stays on it (A764-7, A764-8, A764-14).
+- Toolbar, tabs, splitters, tree, editor and file tabs: A764-6, A764-10, A764-14; a focused tab is scrolled whole into the strip, a focused file's panel into the window. `F6` order and landings: A764-10.
+- After "Повторить" focus is on the selected tab of region 3; after a restart on "Действия"; after a reset on "Сбросить".
+- "Навигация по модулю" and "Теория" open dialogs, no navigation; Esc returns focus to the row.
+- "Открыть квиз" (`quiz-left`) is a link: it opens the quiz step, "Далее" the next lesson's first step. Arrival by a step change focuses the h1.
 
 ## Copy
 
 | Element | Text |
 |---|---|
 | h1 | Практика: <lesson title> |
-| tabs | Задание; Проверки |
-| check bar | Проверить; Открыть результаты; К окружению; Пройдено: 1 из 2 |
-| reasons | Окружение запускается, проверка станет доступна после запуска; Сначала запустите окружение |
-| status | Окружение работает; Создаём окружение; Docker не запущен. Запустите Docker Desktop и нажмите "Повторить". |
-| status actions | Повторить; Подробности; Действия |
-| actions menu | Перезапустить окружение; Сбросить рабочую папку; Доступно, когда окружение работает; Режим для экранного диктора |
+| region 1 | Файлы; Новый файл; Новая папка; Поиск файлов; Поиск в файлах; Обновить; Файлы появятся, когда окружение запустится |
+| tabs | Задание; Вывод; Инструкция; Терминал 1; Терминал 2; Закрыть <file>; , не сохранён |
+| Инструкция | Как устроена страница; Слева дерево файлов рабочей папки.; В центре задание, вывод проверки и открытые файлы. Файлы сохраняются сами.; Внизу два терминала, задание и эта инструкция.; Справа панель "Инструменты": проверка, показ дерева и нижней панели, клавиши, действия с окружением. |
+| keys text | F6 переходит к следующей области, Shift+F6 к предыдущей. То же делают Ctrl+Shift+. (клавиша Ю) и Ctrl+Shift+, (клавиша Б), в том числе внутри терминала и редактора. |
+| splitters | Ширина дерева файлов; Высота нижней панели |
+| strip | Инструменты; Проверить; Дерево файлов; Нижняя панель; Клавиши; Действия |
+| Клавиши | следующая область; предыдущая область; следующая область, если F6 занята; предыдущая область, если F6 занята |
+| Действия | Перезапустить окружение; Режим для экранного диктора |
+| reasons | Окружение запускается, проверка станет доступна после запуска; Сначала запустите окружение; Доступно, когда окружение работает |
+| status | Окружение работает; Создаём окружение; Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".; Повторить; Подробности |
+| Вывод | Проверки (hidden heading, names the check list); Пройдено: 0 из 1; Не запускалась; Не пройдено; Неудачных попыток: 0; Неудачных попыток: 1; История попыток; Попыток пока нет. Нажмите "Проверить", когда будете готовы.; Пройдено проверок: 0 из 1; Пройдено проверок: 1 из 1 |
+| Вывод, `quiz-left` | Проверки пройдены. Чтобы завершить урок, пройдите квиз (a full stop before the link, none in the announcement); Открыть квиз; Пройдено |
+| rail | Далее; Навигация по модулю; Практика; Завершено; Теория; Освежить, если забылось; Сбросить |
 | reset dialog | Сбросить рабочую папку?; Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся.; Отмена; Сбросить |
-| rows | Не запускалась; Не пройдено; Пройдено; 2 из 6 карточек неверны.; Неудачных попыток: 1 из 10; Неудачных попыток: 0 из 3 |
-| hint | F6 или Ctrl+Shift+. (клавиша Ю): следующая область |
-| gate | Практика откроется, когда квиз будет пройден или закрыт; Открыть квиз |
-| load error (gate unknown, notes only) | Не удалось загрузить практику; Повторить |
-| rail | Далее; Уроки модуля; 0 из 6 уроков |
-| key block (from #613, F40; notes only) | as `design/pages/lesson` Copy, rows "key heading" to "key unreadable" |
+| module dialog | Уроки; #; Название; Квиз; Практика; , пройден; , пройдена; , не пройдена; Закрыть |
+| theory dialog | Теория: <lesson title>; Открыть страницу теории; Закрыть |
 
 ## Accessibility notes
 
-- One h1, in region "Урок"; the regions "Проверка" and "Окружение" carry sr-only h2s after it.
-- The split handle is a 24 px wide `separator` (2.5.8); rail links at least 24 px.
-- 2.4.11: nothing sticky overlaps the panes; each pane scrolls inside itself.
-- Disabled "Проверить" stays focusable with `aria-describedby` on its reason.
-- The terminal group has the F6 hint as its description.
+- One h1, first in `main`, visually hidden; regions 1 to 3 carry hidden h2s.
+- Three hidden `role="status"` elements outside the regions speak; the visible lines are not live (A764-8, A764-9, A764-14).
+- `aria-describedby` names only the reason of the current state: a hidden description is read too.
+- Terminal and editor are described by the keys text (WCAG 2.1.2).
 
 ## Acceptance checks
 
-- AC1 From 1024 px the page shows the two panes, the check bar and the rail side by side, filling the window.
-- AC2 h1 is inside region "Урок" above the tabs "Задание" and "Проверки".
-- AC3 "Проверить" is the only default Button in view; the rail's "Далее" is outline.
-- AC4 `starting` and `env-error` disable "Проверить" with their reasons.
-- AC5 After a run Проверки is selected and the check bar reads "Пройдено: C из N".
-- AC6 `gated` (after ADR-0015) shows no environment, the reason and "Открыть квиз", which opens the quiz with focus
-  on its h1.
-- AC7 In `default`, `starting`, `result` and `env-error` the lesson crumb opens this page in the same state and
-  moves focus to the h1; in `gated` the lesson crumb and lesson 01's row open the theory step with focus on its h1,
-  and the current "Практика" keeps `gated` and moves focus to the h1.
-- AC8 On a lesson with a quiz and a practice step whose check state cannot be read, the practice step's `<title>` and
-  h1 are "Не удалось загрузить практику", with "Повторить"; a lesson with no quiz keeps B28 in Проверки.
-- AC9 A check start or a terminal ticket refused `practice-locked` shows `gated` with no check bar status line text
-  and no environment status bar text; "Проверить" presses while the refresh is pending start nothing; focus follows
-  the rule of the notes-only case "practice locked under an open page" (from `main`, the step h1).
-- AC10 In `result` the failed routing row is open with no press and the passed quiz row is closed, after the
-  run and again after a reload (#609, `design/pages/lesson` AC132).
+- AC1 From 1280 px the regions stand left to right: "Файлы", centre, "Инструменты", rail; in the centre "Урок" is above "Окружение". The page does not scroll.
+- AC2 "Проверить" is the first control of the strip; "Далее" is the first control of the rail and the only filled button of a running workspace.
+- AC3 A first visit shows "Задание" above "Инструкция" with the tree shown. Tab order of the lists: "Задание", "Вывод", files; "Инструкция", "Терминал 1", "Терминал 2", "Задание".
+- AC4 The rail reads "Далее", "Навигация по модулю", "Завершено", "Теория", "Сбросить", in this order at every width.
+- AC5 "Проверить" from any tab selects "Вывод" and keeps focus; another tab opened during the run stays selected at its end; the end is announced once.
+- AC6 Practice is always open: with the quiz not started, not passed or passed, the page shows the workspace and starts the environment, and no text says that the quiz locks it.
+- AC7 `starting` and `env-error`: "Проверить" is `aria-disabled` with its reason in the tooltip and as the first line of "Вывод"; "Задание" can be read.
+- AC8 Check state not read: the workspace opens and "Вывод" shows `checks.md` B28, on a lesson with a quiz too.
+- AC9 Replaced: it described the practice lock (`practice-locked`). Practice is always open, so no check start or terminal ticket is refused because of the quiz. The number stays because `apps/web/e2e/practice-locked.spec.ts` cites it; that test goes with the lock.
+- AC10 After a run and after a reload a failed row is open with no press and a passed row is closed. "Вывод" has no quiz row in any state, and its status line counts only the checks it lists.
+- AC16 Every check green and the quiz not passed: "Вывод" shows the line and the link of `quiz-left`, the line is announced once at the end of the run and is there on arrival at such a lesson too, not announced then; "Открыть квиз" opens the quiz step, and the lesson is not "Пройден" until the quiz is passed: "Завершено" keeps its count and the row "Навигация по модулю" has no check icon.
+- AC11 Enter on a file in the tree opens its tab and focuses the editor; `F6` leaves the editor and the terminal; Delete on the tab closes it and focuses the tab on its left.
+- AC12 An edit shows the mark until the save; "Проверить" with an unsaved edit grades the edited text.
+- AC13 "Теория" and "Навигация по модулю" open over the page with the terminal still attached; Esc returns focus to the row.
+- AC14 Below 1024 px the order is rail controls, strip, "Урок", "Окружение"; "Дерево файлов" opens the Sheet, and choosing a file closes it and focuses the editor.
+- AC15 No horizontal page scroll at 320, 375, 768, 1024, 1280 and 1440 px, both themes.
 
 ## Open questions
 
-None for the flows. No system gap: the full-height bordered lesson layout, the tighter
-`step-layout[data-width="full"]` padding and the start-aligned `.gated .empty` are in `design/system/proto.css`
-("Composition: practice working surface"), and Empty's inventory "Used on" in `design/system/README.md` lists
-lesson-practice (the gate block).
+- What the page needs from the API (files, a session per terminal, marks for the dialog):
+  [What the pages need from the API and data](../../flows/reference-structure.md#what-the-pages-need-from-the-api-and-data).
+- The deviations row on "Теория" (in place or a link back) waits for Stepan; drawn in place (A764-5).

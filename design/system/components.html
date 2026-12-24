@@ -41,15 +41,14 @@
     /* Frame and step demos (#525): an .app inside a bordered box does not fill the window. */
     .demo-box { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
     .demo-box .app, .demo-narrow .app { min-height: 0; }
-    /* The sidebar and the rail at their own widths, as a page draws them beside its column. */
-    .demo-sidebar { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 22rem; }
-    .demo-sidebar > .sidebar { display: block; }
-    .demo-sidebar > .page { padding: var(--space-8) var(--space-6); }
-    .demo-rail { max-width: var(--rail-width); }
-    .demo-pad { padding: var(--space-6) var(--space-4); }
-    /* The full step page at a desktop width, scrolling sideways in a column; under an 80rem window the box takes
-       the column's width, so the narrow form shows as on a phone. */
-    @media (min-width: 80rem) { .demo-step-wide { width: 76rem; } }
+    .demo-box > .app[data-shell="frame"] { min-height: 12rem; } /* room for the open menu of the header */
+    /* A step page at the width of the reference screenshots, scrolling sideways in its column. Under an 80rem
+       window the box takes the column's width, so the narrow form shows as on a phone. */
+    @media (min-width: 80rem) {
+      .demo-step-wide { width: 80rem; border-radius: 0; }
+      .demo-box .app[data-shell="frame"] .page { min-height: 12rem; }
+    }
+    @media (min-width: 64rem) { .demo-workspace > .app[data-layout="workspace"] { height: 52.375rem; } }
     .gallery-h4 { margin: 0; font-size: var(--text-base); line-height: var(--text-base-line); font-weight: 600; }
   </style>
 </head>
@@ -69,19 +68,19 @@
     <h3>Button</h3>
     <div class="row" lang="ru">
       <button class="button" type="button">Войти</button>
-      <button class="button" type="button" data-variant="secondary">Повторить</button>
+      <button class="button" type="button" data-variant="secondary">Предыдущий вопрос</button>
       <button class="button" type="button" data-variant="outline">Отмена</button>
-      <button class="button" type="button" data-variant="ghost">Подробности</button>
-      <button class="button" type="button" data-variant="link">Открыть курс</button>
+      <button class="button" type="button" data-variant="ghost">Открыть результаты</button>
+      <button class="button" type="button" data-variant="link">Вопрос 5 из 35: выберите ответ</button>
       <button class="button" type="button" data-variant="destructive">Сбросить</button>
-      <button class="button" type="button" data-size="sm">Проверить</button>
+      <button class="button" type="button" data-size="sm">Продолжить работу</button>
     </div>
     <div class="row" lang="ru">
       <button class="button" type="button" aria-disabled="true" aria-busy="true"><span class="spinner" aria-hidden="true"></span>Входим...</button>
       <button class="button" type="button" aria-disabled="true" aria-describedby="g-reason-check">Проверить</button>
       <span class="disabled-reason" id="g-reason-check">Окружение запускается, проверка станет доступна после запуска</span>
     </div>
-    <p class="gallery-note">Variants: default, secondary, outline, ghost, link, destructive; sizes default, sm, icon. Disabled is always aria-disabled with a visible reason (R1), never the native attribute. A busy button is aria-busy plus aria-disabled, with the busy label as its reason (R1); its cursor is progress.</p>
+    <p class="gallery-note">Variants: default, secondary, outline, ghost, link, destructive; sizes default, sm, icon, icon-sm. Disabled is always aria-disabled with a visible reason (R1), never the native attribute. A busy button is aria-busy plus aria-disabled, with the busy label as its reason (R1); its cursor is progress.</p>
   </div>
 
   <div class="gallery-section">
@@ -156,14 +155,14 @@
     <div class="row" lang="ru">
       <span class="badge">Следующий урок</span>
     </div>
-    <p class="gallery-note">"Следующий урок" (#525): the default Badge, the one marker of where the learner is, next to the next lesson's line on the course page and in the dashboard program. From #525 no Badge shows a lesson type, a module status ("Доступен", "Готовится") or a lesson status: the lesson status is an icon and its label (below).</p>
+    <p class="gallery-note">The default Badge. Only lesson draws badges; the next lesson is marked by the arrow of the module dialog (#764).</p>
     <div class="row" lang="ru">
-      <span class="lesson-status"><span class="status-icon" data-status="muted" aria-hidden="true"></span>Не начат</span>
-      <span class="lesson-status"><span class="status-icon" data-status="partial" aria-hidden="true"></span>В процессе</span>
-      <span class="lesson-status"><span class="status-icon" data-status="success" aria-hidden="true"></span>Пройден</span>
-      <span class="lesson-status"><span class="status-icon" data-status="destructive" aria-hidden="true"></span>Не пройден</span>
+      <span class="row text-sm muted"><span class="status-icon" data-status="muted" aria-hidden="true"></span>Не начат</span>
+      <span class="row text-sm muted"><span class="status-icon" data-status="partial" aria-hidden="true"></span>В процессе</span>
+      <span class="row text-sm muted"><span class="status-icon" data-status="success" aria-hidden="true"></span>Пройден</span>
+      <span class="row text-sm muted"><span class="status-icon" data-status="destructive" aria-hidden="true"></span>Не пройден</span>
     </div>
-    <p class="gallery-note">Lesson status (#525), .lesson-status: one icon per status, each a different shape (dotted ring, half-filled --primary ring, check mark, cross), with its label as visible muted text (course page, dashboard program) or as the hidden text of the row (rail, "Уроки модуля" Sheet).</p>
+    <p class="gallery-note">Lesson status (#525): one icon per status, each a different shape (dotted ring, half-filled --primary ring, check mark, cross), with its label as visible muted text . From #764 the pages show progress with the dots of "Module dialog" instead.</p>
     <p class="gallery-note">Check-status badges, deferred: no v1 page draws them (the check rows of Проверки show the status icon and the word, F13.3); they serve no designed page (the dashboard's recent attempts, F18.3, show a status icon and the attempt summary text).</p>
     <div class="row" lang="ru">
       <span class="badge" data-variant="muted"><span class="status-icon" data-status="muted" aria-hidden="true"></span>Не запускалась</span>
@@ -196,7 +195,7 @@
     <h3>DropdownMenu</h3>
     <div class="row" lang="ru">
       <div class="dropdown">
-        <button class="button" type="button" data-variant="ghost" data-size="sm" id="g-user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-user-menu"><span class="user-email">learner@example.com</span></button>
+        <button class="button" type="button" data-variant="outline" data-size="icon-sm" id="g-user-menu-trigger" aria-label="learner@example.com" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-user-menu"><i data-icon="user"></i></button>
         <div class="dropdown-menu" id="g-user-menu" role="menu" aria-labelledby="g-user-menu-trigger" data-align="start">
           <div role="group" aria-labelledby="g-user-menu-label">
             <p class="dropdown-label" id="g-user-menu-label" role="presentation">learner@example.com</p>
@@ -273,7 +272,7 @@
         <li><a href="#g-lesson">Модель, уровень ризонинга и локальные модели</a></li>
       </ol>
     </nav>
-    <p class="gallery-note">Step pages (#525, A525-16): course / module / lesson, every crumb a link; the lesson crumb opens the bare lesson URL and has no aria-current, because it names the lesson, not the step shown. The older lesson page's last crumb was the current page (span aria-current="page").</p>
+    <p class="gallery-note">Only lesson: course / module / lesson; its last crumb is the current page (span aria-current="page"). From #764 no step page has a breadcrumb.</p>
   </div>
 
   <div class="gallery-section">
@@ -313,7 +312,7 @@
   </div>
 
   <div class="gallery-section">
-    <h3>Composition: course line and module line (from #525)</h3>
+    <h3>Composition: course line (from #525)</h3>
     <div class="stack" data-gap="6" lang="ru">
       <div class="course-line"><p id="g-cl-1">Пройдено уроков: 2 из 6</p><div class="progress" role="progressbar" aria-labelledby="g-cl-1" aria-valuemin="0" aria-valuemax="6" aria-valuenow="2" aria-valuetext="2 из 6" style="--progress-value: 33.33%"><span class="progress-indicator"></span></div></div>
       <div class="course-line"><p id="g-cl-2">Пока нет пройденных уроков</p><div class="progress" role="progressbar" aria-labelledby="g-cl-2" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0" aria-valuetext="0 из 6" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
@@ -321,14 +320,7 @@
       <div class="course-line"><p>В курсе пока нет готовых уроков</p></div>
       <div class="course-line"><p class="icon-note"><span class="status-icon" data-status="info" aria-hidden="true"></span><span>Прогресс недоступен</span></p></div>
     </div>
-    <p class="gallery-note">Course line (dashboard under the Card, each "Прогресс" cell of my-courses, the course page under its description): .course-line with the p that labels the course bar: role="progressbar", aria-labelledby the p, aria-valuemin 0, aria-valuemax M, aria-valuenow N, aria-valuetext "N из M", as the dashboard ships it. First run: "Пока нет пройденных уроков" with the bar at 0 ("0 из M"). No counted lesson, no visible lesson: one muted line, no bar. Progress cannot be read: "Прогресс недоступен" as an .icon-note.</p>
-    <div class="stack" data-gap="6" lang="ru">
-      <div class="module-line"><p>2 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 33.33%"><span class="progress-indicator"></span></div></div>
-      <div class="module-line"><p>0 из 5 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div><p>Платформа пока не проверяет 1 урок, поэтому он не входит в прогресс модуля</p></div>
-      <div class="module-line"><p>Платформа пока не проверяет 3 урока, поэтому они не входят в прогресс модуля</p></div>
-      <div class="module-line"><p>Уроки модуля готовятся</p></div>
-    </div>
-    <p class="gallery-note">Module line (the rail and its Sheet, each module of the dashboard's "Программа обучения"): "N из M уроков" over an aria-hidden bar (space-1-5 tall, thinner than the course bar), then the module row caption when the module also has visible lessons with no counted check; a module with visible lessons and no counted lesson shows the caption alone, no count, no bar; a module with no visible lesson (the program only) "Уроки модуля готовятся". Muted text-sm.</p>
+    <p class="gallery-note">Course line (each "Прогресс" cell of my-courses, the course page under its description): .course-line with the p that labels the course bar: role="progressbar", aria-labelledby the p, aria-valuemin 0, aria-valuemax M, aria-valuenow N, aria-valuetext "N из M", as in E5. First run: "Пока нет пройденных уроков" with the bar at 0 ("0 из M"). No counted lesson, no visible lesson: one muted line, no bar. Progress cannot be read: "Прогресс недоступен" as an .icon-note.</p>
   </div>
 
   <div class="gallery-section">
@@ -337,8 +329,8 @@
       <table class="table">
         <thead><tr><th scope="col">Курс</th><th scope="col">Прогресс</th></tr></thead>
         <tbody>
-          <tr><td><a href="#g-course">ИИ для разработчиков</a></td><td><div class="course-line"><p id="g-tc-1">Пройдено уроков: 4 из 31</p><div class="progress" role="progressbar" aria-labelledby="g-tc-1" aria-valuemin="0" aria-valuemax="31" aria-valuenow="4" aria-valuetext="4 из 31" style="--progress-value: 12.9%"><span class="progress-indicator"></span></div></div></td></tr>
-          <tr><td><a href="#g-course-2">Claude Certified Developer: подготовка к экзамену</a></td><td><div class="course-line"><p id="g-tc-2">Пока нет пройденных уроков</p><div class="progress" role="progressbar" aria-labelledby="g-tc-2" aria-valuemin="0" aria-valuemax="38" aria-valuenow="0" aria-valuetext="0 из 38" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div></td></tr>
+          <tr><td><a href="#g-course">ИИ для разработчиков</a></td><td><div class="course-line"><p id="g-tc-1">Пройдено уроков: 1 из 37</p><div class="progress" role="progressbar" aria-labelledby="g-tc-1" aria-valuemin="0" aria-valuemax="37" aria-valuenow="1" aria-valuetext="1 из 37" style="--progress-value: 2.7%"><span class="progress-indicator"></span></div></div></td></tr>
+          <tr><td><a href="#g-course-2">Claude Certified Developer - Foundations: подготовка к экзамену</a></td><td><div class="course-line"><p id="g-tc-2">Пройдено уроков: 5 из 34</p><div class="progress" role="progressbar" aria-labelledby="g-tc-2" aria-valuemin="0" aria-valuemax="34" aria-valuenow="5" aria-valuetext="5 из 34" style="--progress-value: 14.71%"><span class="progress-indicator"></span></div></div></td></tr>
           <tr><td><a href="#g-course-3">Пробный курс</a></td><td><div class="course-line"><p>В курсе пока нет готовых уроков</p></div></td></tr>
         </tbody>
       </table>
@@ -347,36 +339,12 @@
   </div>
 
   <div class="gallery-section">
-    <h3>Item: lesson lines (from #525)</h3>
-    <ul class="item-group" lang="ru">
-      <li><a class="item lesson-line" href="#g-lesson-1"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Как устроен агент</span><span class="item-description">около 20 мин</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-      <li><a class="item lesson-line" href="#g-lesson-2"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Первый запуск агента в терминале</span><span class="item-description">около 30 мин</span></span><span class="item-actions"><span class="badge">Следующий урок</span><span class="lesson-status">В процессе</span></span></a></li>
-      <li><a class="item lesson-line" href="#g-lesson-3"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Контекст и планирование</span><span class="item-description">около 40 мин</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a>
-        <p class="item-note">Сначала пройдите: <a href="#g-lesson-1">Как устроен агент</a></p></li>
-    </ul>
-    <p class="gallery-note">A lesson line (course page F33.2, dashboard program F32.2): a.item.lesson-line, the Item link row on a grid with the lesson status icon first (aria-hidden), the number and title, "около N мин", then in .item-actions "Следующий урок" on the next lesson and the status label (.lesson-status without its icon, the icon already leads the row); below 30rem the actions go under the title. No lesson type. .item-note sits under the row, a sibling of the row link in the same li (the prerequisite note F6.1).</p>
-  </div>
-
-  <div class="gallery-section">
-    <h3>Heading link</h3>
-    <div class="stack" data-gap="2" lang="ru">
-      <h4 class="heading-link gallery-h2"><a href="#g-course">ИИ для разработчиков</a></h4>
-    </div>
-    <div class="demo-narrow" lang="ru">
-      <div class="page">
-        <h4 class="heading-link gallery-h2"><a href="#g-course">ИИ для разработчиков: длинное название курса, которое переносится на несколько строк</a></h4>
-      </div>
-    </div>
-    <p class="gallery-note">.heading-link on a heading whose whole text is one link: the dashboard course block h2 (h4 here in the gallery outline, at the proto.css h2 size; a page that sets its own h2 size keeps it, the link inherits it). The link keeps the underline and hover of every a, takes the heading's colour and is an inline-block, so a long name wraps inside it and the focus ring is one rectangle around the whole name. Second sample: a long name in a 320px box.</p>
-  </div>
-
-  <div class="gallery-section">
     <h3>Icon note</h3>
     <div class="stack" data-gap="2" lang="ru">
       <p class="icon-note"><span class="status-icon" data-status="info" aria-hidden="true"></span><span>Прогресс недоступен, показан первый урок</span></p>
       <h4 class="icon-note" tabindex="-1"><span class="status-icon" data-status="info" aria-hidden="true"></span><span>Прогресс недоступен</span></h4>
     </div>
-    <p class="gallery-note">A muted text-sm line with a leading status icon, on a p or a heading (the heading keeps its level, not its weight). The icon stays on the first line when the text wraps. Dashboard and catalog.</p>
+    <p class="gallery-note">A muted text-sm line with a leading status icon, on a p or a heading (the heading keeps its level, not its weight). The icon stays on the first line when the text wraps. my-courses, lesson-quiz (the hint line), dashboard.</p>
   </div>
 
   <div class="gallery-section">
@@ -389,11 +357,7 @@
         <button class="button collapsible-trigger" type="button" data-variant="link" data-collapsible aria-expanded="false" aria-controls="g-outcomes-more" data-label-collapsed="Показать все" data-label-expanded="Свернуть"><span data-collapsible-label>Показать все</span></button>
       </div>
     </div>
-    <div class="outcomes" lang="ru">
-      <h4><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="g-outcomes-closed">Чему научитесь</button></h4>
-      <ul id="g-outcomes-closed" hidden><li>Выбирать модель и уровень ризонинга под задачу</li><li>Оценивать стоимость сессии агента по логу токенов</li></ul>
-    </div>
-    <p class="gallery-note">First: "Показать все" (the lesson page before #525). Second, from #525: the closed disclosure, the step header's "Чему научитесь" (theory step) and each module's on the course page. The heading keeps its level (h2 in the step header, h3 in a course page module) and holds a ghost sm Button with the chevron, aria-expanded="false" on load, aria-controls the list; the button's text lines up with the column edge. The quiz step's "Задание" block is the same disclosure, open on load (below).</p>
+    <p class="gallery-note">First: "Показать все" (the lesson page before #525). A disclosure under a heading: the heading holds the ghost sm Button, as the quiz step's "Задание" block (below).</p>
   </div>
 
   <div class="gallery-section">
@@ -405,8 +369,8 @@
     </div>
     <div class="row" lang="ru">
       <span class="tooltip-anchor">
-        <button class="button" type="button" data-variant="outline" data-size="icon" aria-label="Копировать" data-tooltip="g-tip-copy" aria-describedby="g-tip-copy"><span aria-hidden="true">&#x2398;</span></button>
-        <span class="tooltip" role="tooltip" id="g-tip-copy">Копировать</span>
+        <button class="tool-button" type="button" aria-label="Поиск файлов" data-tooltip="g-tip-search"><i data-icon="search"></i></button>
+        <span class="tooltip" role="tooltip" id="g-tip-search">Поиск файлов</span>
       </span>
     </div>
     <div class="stack" data-gap="2" aria-hidden="true">
@@ -441,26 +405,32 @@
       <p class="empty-title">Уроки модуля готовятся</p>
       <p class="empty-description">Новые модули появятся в каталоге</p>
     </div>
-    <div class="gated" lang="ru">
-      <div class="empty">
-        <p class="empty-title">Практика откроется, когда квиз будет пройден или закрыт</p>
-        <a class="button" href="#g-step-quiz">Открыть квиз</a>
-      </div>
-    </div>
-    <p class="gallery-note">Second example (from #525): the gated practice step, section.gated in the page (a div here: no extra region). Inside .gated the Empty is aligned to the column start, not centred, so it reads under the step h1.</p>
   </div>
 
+  <!-- #764: header, sidebar, "Меню" Sheet. Copy the header from here; the course item has aria-current="true" and
+       the check icon on the course page and on every lesson step, and neither elsewhere. -->
   <div class="gallery-section">
-    <h3>Composition: header and sidebar "Меню" (from #525)</h3>
+    <h3>Composition: header, sidebar, Sheet "Меню" (#764)</h3>
     <div class="demo-box" lang="ru">
       <div class="app" data-shell="frame">
       <header class="topbar" data-region>
         <a class="topbar-brand" href="#g-home">Академия</a>
-        <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-menu" data-dialog-open="g-sheet-menu"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
-        <div class="topbar-end">
-          <button class="toggle" type="button" data-theme-toggle aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
+        <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-menu" data-dialog-open="g-sheet-menu"><i data-icon="menu"></i>Меню</button>
+        <div class="topbar-links">
+          <a class="button" data-variant="ghost" data-size="sm" href="#g-home">Моё обучение</a>
           <div class="dropdown">
-            <button class="button" type="button" data-variant="ghost" data-size="sm" id="g-frame-user-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-frame-user-menu"><span class="user-email">learner@example.com</span></button>
+            <button class="button" type="button" data-variant="ghost" data-size="sm" id="g-frame-courses-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-frame-courses-menu">Все курсы<i data-icon="chevron-down"></i></button>
+            <div class="dropdown-menu" id="g-frame-courses-menu" role="menu" data-align="start" aria-labelledby="g-frame-courses-trigger">
+              <a class="dropdown-item" role="menuitem" href="#g-course" aria-current="true"><span>ИИ для разработчиков</span><i data-icon="check"></i></a>
+              <a class="dropdown-item" role="menuitem" href="#g-course-2">Claude Certified Developer - Foundations: подготовка к экзамену</a>
+              <div class="dropdown-separator" role="separator"></div>
+              <a class="dropdown-item" role="menuitem" href="#g-my-courses">Мои курсы</a>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-end">
+          <div class="dropdown">
+            <button class="button" type="button" data-variant="outline" data-size="icon-sm" id="g-frame-user-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-frame-user-menu"><i data-icon="user"></i><span class="sr-only">learner@example.com</span></button>
             <div class="dropdown-menu" id="g-frame-user-menu" role="menu" aria-labelledby="g-frame-user-trigger">
               <div role="group" aria-labelledby="g-frame-user-label">
                 <p class="dropdown-label" id="g-frame-user-label" role="presentation">learner@example.com</p>
@@ -470,69 +440,525 @@
               </div>
             </div>
           </div>
+          <button class="toggle" type="button" data-variant="outline" data-size="icon-sm" data-theme-toggle aria-pressed="false" aria-label="Тёмное оформление"><i data-icon="moon"></i></button>
         </div>
       </header>
       <div class="frame">
-        <nav class="sidebar" aria-label="Меню" data-region>
-        <ul class="nav-list" role="list">
-          <li><a class="nav-link" href="#g-home" aria-current="page">Главная</a></li>
-          <li><a class="nav-link" href="#g-my-courses">Мои курсы</a>
+        <nav class="sidebar" aria-labelledby="g-sidebar-title" data-region>
+          <div class="sidebar-body">
+            <p class="sidebar-title" id="g-sidebar-title"><i data-icon="graduation-cap"></i>Моё обучение</p>
             <ul class="nav-list" role="list">
-              <li><a class="nav-link" href="#g-course">ИИ для разработчиков</a></li>
-              <li><a class="nav-link" href="#g-course-2">Claude Certified Developer: подготовка к экзамену</a></li>
+              <li><a class="nav-link" href="#g-home" aria-current="page"><i data-icon="house"></i>Главная</a></li>
+              <li><a class="nav-link" href="#g-my-courses"><i data-icon="library"></i>Мои курсы</a></li>
             </ul>
-          </li>
-        </ul>
+          </div>
         </nav>
         <div class="page"><p class="muted text-sm">main страницы рамки</p></div>
       </div>
+      <dialog class="sheet" id="g-sheet-menu" aria-labelledby="g-sheet-menu-title">
+        <div class="sheet-header"><h2 class="sheet-title" id="g-sheet-menu-title">Меню</h2></div>
+        <div class="sheet-body">
+          <nav class="stack" data-gap="2" aria-labelledby="g-sheet-menu-title">
+            <ul class="nav-list" role="list">
+              <li><a class="nav-link" href="#g-home">Моё обучение</a></li>
+            </ul>
+            <p class="nav-label" id="g-sheet-courses">Все курсы</p>
+            <ul class="nav-list" role="list" aria-labelledby="g-sheet-courses">
+              <li><a class="nav-link" href="#g-course" aria-current="true"><span>ИИ для разработчиков</span><i data-icon="check"></i></a></li>
+              <li><a class="nav-link" href="#g-course-2">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+            </ul>
+            <div class="separator" role="separator"></div>
+            <ul class="nav-list" role="list">
+              <li><a class="nav-link" href="#g-home" aria-current="page"><i data-icon="house"></i>Главная</a></li>
+              <li><a class="nav-link" href="#g-my-courses"><i data-icon="library"></i>Мои курсы</a></li>
+            </ul>
+          </nav>
+        </div>
+        <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+      </dialog>
       </div>
     </div>
-    <dialog class="sheet" id="g-sheet-menu" aria-labelledby="g-sheet-menu-title" lang="ru">
-      <div class="sheet-header"><h2 class="sheet-title" id="g-sheet-menu-title">Меню</h2></div>
-      <div class="sheet-body">
-        <nav aria-labelledby="g-sheet-menu-title">
-        <ul class="nav-list" role="list">
-          <li><a class="nav-link" href="#g-home" aria-current="page">Главная</a></li>
-          <li><a class="nav-link" href="#g-my-courses">Мои курсы</a>
-            <ul class="nav-list" role="list">
-              <li><a class="nav-link" href="#g-course">ИИ для разработчиков</a></li>
-              <li><a class="nav-link" href="#g-course-2">Claude Certified Developer: подготовка к экзамену</a></li>
-            </ul>
-          </li>
-        </ul>
-        </nav>
+    <p class="gallery-note">Header on every page: "Академия", "Моё обучение", the menu "Все курсы" (courses by name, "Мои курсы" last), then the user menu and "Тёмное оформление". Below SIDEBAR_BREAKPOINT (64rem) "Меню" replaces the links and opens the Sheet. The sidebar is on frame pages only, from 64rem.</p>
+  </div>
+
+  <!-- #764: one module dialog per module. Any control opens it: data-dialog-open="<id>" plus aria-haspopup="dialog". -->
+  <div class="gallery-section">
+    <h3>Module dialog (#764)</h3>
+    <div class="row" lang="ru"><button class="button" type="button" data-variant="outline" aria-haspopup="dialog" data-dialog-open="g-module-dialog">Введение в разработку с ИИ</button></div>
+    <dialog class="dialog" id="g-module-dialog" aria-labelledby="g-module-title" lang="ru">
+      <div class="dialog-header"><h2 class="dialog-title" id="g-module-title">Введение в разработку с ИИ</h2></div>
+      <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+      <div class="dialog-body">
+        <table class="table lesson-table">
+          <caption><span>Уроки</span></caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><th scope="row"><a href="#g-lesson">Модель, уровень ризонинга и локальные модели</a></th><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+            <tr><td><span class="lesson-number">2<i data-icon="arrow-right"></i></span></td><th scope="row"><a href="#g-lesson" aria-current="true" autofocus>Устройство агента: цикл, харнесс, инструменты, MCP</a></th><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+            <tr><td>3</td><th scope="row"><a href="#g-lesson">Ассистенты, тарифы и экономика цена/качество</a></th><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="crossed" aria-hidden="true"></span><span class="sr-only">Практика, не пройдена</span></a></td></tr>
+            <tr><td>4</td><th scope="row"><a href="#g-lesson">Контекст-инжиниринг. Планирование и исполнение</a></th><td></td><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+            <tr><td>5</td><th scope="row"><a href="#g-lesson">Память агента и AGENTS.md</a></th><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+            <tr><td>6</td><th scope="row"><a href="#g-lesson">Безопасность и контроль разрешений</a></th><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="#g-step"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          </tbody>
+        </table>
       </div>
-      <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </dialog>
-    <p class="gallery-note">A frame page (.app[data-shell="frame"]: dashboard, my-courses, catalog, account, not-found). Header: "Академия", "Меню" (ghost sm Button with the lucide menu icon; on a frame page only below SIDEBAR_BREAKPOINT, 64rem), then .topbar-end: the Toggle "Тёмное оформление" (button.toggle with data-theme-toggle and aria-pressed, the lucide moon icon; its words fold into hidden text below 48rem) and the user menu. No nav in the header: "Главная" lives in the sidebar. .frame puts the sidebar nav "Меню" (data-region, an F6 stop) before main, --sidebar-width (16rem) wide from 64rem and not rendered below it, where "Меню" opens the Sheet with the same list. The current place has aria-current="page" (here "Главная"). The gallery column is narrower than the window, so at 1440 the sidebar shows beside a short main; resize below 1024px to see "Меню" instead. In the gallery, a press on the toggle flips only its own aria-pressed; each column shows its own theme.</p>
+    <div class="row" lang="ru">
+      <span class="row"><span class="dot" data-fill="empty" aria-hidden="true"></span>не начат</span>
+      <span class="row"><span class="dot" data-fill="half" aria-hidden="true"></span>в процессе</span>
+      <span class="row"><span class="dot" data-fill="full" aria-hidden="true"></span>пройден</span>
+      <span class="row"><span class="dot" data-fill="crossed" aria-hidden="true"></span>не пройден</span>
+    </div>
+    <div class="demo-box" lang="ru"><div class="dialog-header"><i data-icon="check"></i><p class="dialog-title">Введение в разработку с ИИ<span class="sr-only-inline">, пройден</span></p></div></div>
+    <p class="gallery-note">A module whose counted lessons are all passed has the check icon and ", пройден" in its title, as the header drawn above. The marked lesson has the arrow and autofocus: on a lesson step the lesson of the page (aria-current="true"); elsewhere the next lesson, with a span.sr-only-inline ". Следующий урок" in its link and no aria-current. A missing step is an empty cell. A module dot is empty, half or full; a step dot empty or full; crossed only for a closed practice check or a closed exam, never for an ordinary quiz.</p>
   </div>
 
   <div class="gallery-section">
-    <h3>Composition: header of a lesson step page at 320px</h3>
-    <div class="demo-narrow" lang="ru">
+    <h3>Theory dialog (#764)</h3>
+    <div class="row" lang="ru"><button class="button" type="button" data-variant="outline" aria-haspopup="dialog" data-dialog-open="g-theory-dialog">Теория</button></div>
+    <dialog class="dialog" data-size="lg" id="g-theory-dialog" aria-labelledby="g-theory-title" lang="ru">
+      <div class="dialog-header"><h2 class="dialog-title" id="g-theory-title" tabindex="-1" autofocus>Теория: Устройство агента: цикл, харнесс, инструменты, MCP</h2></div>
+      <p class="dialog-link"><a href="#g-theory">Открыть страницу теории</a></p>
+      <div class="dialog-notice" data-live-key="theory-notice" role="status" aria-live="polite"></div>
+      <div class="dialog-text" tabindex="0" role="group" aria-labelledby="g-theory-title">
+        <div class="prose">
+          <h3>Цикл агента</h3>
+          <p>Модель получает задачу и список инструментов, выбирает один из них и ждёт результат. Харнесс проверяет разрешение, запускает инструмент и возвращает вывод в контекст.</p>
+          <p>Цикл повторяется, пока модель не ответит без вызова инструмента или пока харнесс не остановит его по лимиту.</p>
+        </div>
+      </div>
+      <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    </dialog>
+    <p class="gallery-note">Opened by the rail row "Теория" on quiz and practice. Focus on the heading; the text is a Tab stop. The idle warning goes into .dialog-notice; a text load error is an Alert in place of .prose.</p>
+  </div>
+
+  <!-- #764: a whole theory step page. On the page the h4 below is h1.step-title, the first child of .app is the skip
+       link, and "Уведомления" follows the header. -->
+  <div class="gallery-section">
+    <h3>Composition: theory step page (#764)</h3>
+    <div class="demo-scroll-x" lang="ru"><div class="demo-box demo-step-wide">
       <div class="app" data-shell="step">
       <header class="topbar" data-region>
         <a class="topbar-brand" href="#g-home">Академия</a>
-        <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-menu" data-dialog-open="g-sheet-menu"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
-        <div class="topbar-end">
-          <button class="toggle" type="button" data-theme-toggle aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
+        <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-menu" data-dialog-open="g-sheet-menu"><i data-icon="menu"></i>Меню</button>
+        <div class="topbar-links">
+          <a class="button" data-variant="ghost" data-size="sm" href="#g-home">Моё обучение</a>
           <div class="dropdown">
-            <button class="button" type="button" data-variant="ghost" data-size="sm" id="g-narrow-user-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-narrow-user-menu"><span class="user-email">a.very.long.learner.address@example.com</span></button>
-            <div class="dropdown-menu" id="g-narrow-user-menu" role="menu" aria-labelledby="g-narrow-user-trigger">
-              <div role="group" aria-labelledby="g-narrow-user-label">
-                <p class="dropdown-label" id="g-narrow-user-label" role="presentation">a.very.long.learner.address@example.com</p>
+            <button class="button" type="button" data-variant="ghost" data-size="sm" id="g-theory-courses-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-theory-courses-menu">Все курсы<i data-icon="chevron-down"></i></button>
+            <div class="dropdown-menu" id="g-theory-courses-menu" role="menu" data-align="start" aria-labelledby="g-theory-courses-trigger">
+              <a class="dropdown-item" role="menuitem" href="#g-course" aria-current="true"><span>ИИ для разработчиков</span><i data-icon="check"></i></a>
+              <a class="dropdown-item" role="menuitem" href="#g-course-2">Claude Certified Developer - Foundations: подготовка к экзамену</a>
+              <div class="dropdown-separator" role="separator"></div>
+              <a class="dropdown-item" role="menuitem" href="#g-my-courses">Мои курсы</a>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-end">
+          <div class="dropdown">
+            <button class="button" type="button" data-variant="outline" data-size="icon-sm" id="g-theory-user-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-theory-user-menu"><i data-icon="user"></i><span class="sr-only">learner@example.com</span></button>
+            <div class="dropdown-menu" id="g-theory-user-menu" role="menu" aria-labelledby="g-theory-user-trigger">
+              <div role="group" aria-labelledby="g-theory-user-label">
+                <p class="dropdown-label" id="g-theory-user-label" role="presentation">learner@example.com</p>
                 <div class="dropdown-separator" role="separator"></div>
                 <a class="dropdown-item" role="menuitem" href="#g-account">Аккаунт</a>
                 <a class="dropdown-item" role="menuitem" href="#g-sign-in">Выйти</a>
               </div>
             </div>
           </div>
+          <button class="toggle" type="button" data-variant="outline" data-size="icon-sm" data-theme-toggle aria-pressed="false" aria-label="Тёмное оформление"><i data-icon="moon"></i></button>
         </div>
       </header>
+      <div class="step-layout">
+        <div class="step-main">
+          <div class="rail-slot" data-moves-to="rail" hidden></div>
+          <div class="step-header">
+            <a class="step-module" href="#g-module">Введение в разработку с ИИ</a>
+            <h4 class="step-title" tabindex="-1">Теория: Устройство агента: цикл, харнесс, инструменты, MCP</h4>
+          </div>
+          <div class="theory-text" tabindex="-1">
+            <div class="prose">
+              <p>Агент это модель, которой дали инструменты и цикл. Модель выбирает действие, программа вокруг неё выполняет его и возвращает результат.</p>
+              <figure>
+                <svg viewBox="0 0 800 200" role="img" aria-label="Цикл агента: модель, инструмент, результат" fill="none" stroke="currentColor" stroke-width="2"><rect x="40" y="60" width="180" height="80" rx="8"/><rect x="310" y="60" width="180" height="80" rx="8"/><rect x="580" y="60" width="180" height="80" rx="8"/><path d="M220 100h90M490 100h90"/><g fill="currentColor" stroke="none" font-size="18" text-anchor="middle"><text x="130" y="106">Модель</text><text x="400" y="106">Инструмент</text><text x="670" y="106">Результат</text></g></svg>
+                <figcaption>Один шаг цикла</figcaption>
+              </figure>
+              <h5 id="g-section-loop" tabindex="-1">Цикл</h5>
+              <p>Шаги повторяются, пока модель не ответит без вызова инструмента.</p>
+            </div>
+            <div class="sources"><h5>Источники</h5><ul role="list"><li><a href="#g-source">Документация по протоколу MCP</a></li></ul></div>
+          </div>
+          <div class="step-end-nav"><a class="button" href="#g-next">Далее<i data-icon="arrow-right"></i></a></div>
+        </div>
+        <nav class="rail" aria-label="Навигация по модулю" data-region>
+          <div class="rail-body" data-moves="rail" data-below="80rem">
+            <a class="button rail-next" data-size="sm" href="#g-next">Далее<i data-icon="arrow-right"></i></a>
+            <button class="rail-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><i data-icon="list-ordered"></i><span class="rail-row-text"><span class="rail-row-title">Навигация по модулю</span> <span class="rail-row-note">Теория</span></span></button>
+            <div class="separator" role="separator"></div>
+            <div class="rail-progress">
+              <p class="rail-progress-text" id="g-theory-progress"><span>Завершено</span> <span>1 / 6</span></p>
+              <div class="progress" role="progressbar" aria-labelledby="g-theory-progress" aria-valuemin="0" aria-valuemax="6" aria-valuenow="1" aria-valuetext="1 из 6" style="--progress-value: 16.67%"><span class="progress-indicator"></span></div>
+            </div>
+            <div class="rail-own">
+              <div class="rail-toc">
+                <button class="rail-row" type="button" data-collapsible aria-expanded="false" aria-controls="g-toc"><i data-icon="list"></i><span class="rail-row-title">Содержание урока</span><i data-icon="chevron-down"></i></button>
+                <ol class="nav-list" role="list" id="g-toc"><li><a class="nav-link" href="#g-section-loop">Цикл</a></li></ol>
+              </div>
+            </div>
+          </div>
+        </nav>
+      </div>
+      </div>
+    </div></div>
+    <div class="demo-narrow" lang="ru"><button class="rail-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><i data-icon="list-ordered"></i><span class="rail-row-text"><span class="rail-row-title">Навигация по модулю</span> <span class="rail-row-note">Теория<span class="sr-only-inline">, пройден</span></span></span><i data-icon="check" class="rail-check"></i></button></div>
+    <p class="gallery-note">The row above: a lesson that is passed. The column is 50rem, centred in what the rail leaves; the rail is 12.25rem at the window's right edge, right under the header. Below RAIL_BREAKPOINT (80rem) proto.js moves .rail-body into .rail-slot at the top of main and .step-end-nav shows. ", пройден" and the check icon only when the lesson is "Пройден".</p>
+  </div>
+
+  <!-- #764: the quiz step page. data-quiz drives the questions; views per state in data-quiz-views (README, proto.js API). -->
+  <div class="gallery-section">
+    <h3>Composition: quiz step page (#764)</h3>
+    <div class="demo-scroll-x" lang="ru"><div class="demo-box demo-step-wide">
+      <div class="app" data-shell="step">
+      <header class="topbar" data-region>
+        <a class="topbar-brand" href="#g-home">Академия</a>
+        <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-menu" data-dialog-open="g-sheet-menu"><i data-icon="menu"></i>Меню</button>
+        <div class="topbar-links">
+          <a class="button" data-variant="ghost" data-size="sm" href="#g-home">Моё обучение</a>
+          <div class="dropdown">
+            <button class="button" type="button" data-variant="ghost" data-size="sm" id="g-quiz-courses-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-quiz-courses-menu">Все курсы<i data-icon="chevron-down"></i></button>
+            <div class="dropdown-menu" id="g-quiz-courses-menu" role="menu" data-align="start" aria-labelledby="g-quiz-courses-trigger">
+              <a class="dropdown-item" role="menuitem" href="#g-course" aria-current="true"><span>ИИ для разработчиков</span><i data-icon="check"></i></a>
+              <a class="dropdown-item" role="menuitem" href="#g-course-2">Claude Certified Developer - Foundations: подготовка к экзамену</a>
+              <div class="dropdown-separator" role="separator"></div>
+              <a class="dropdown-item" role="menuitem" href="#g-my-courses">Мои курсы</a>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-end">
+          <div class="dropdown">
+            <button class="button" type="button" data-variant="outline" data-size="icon-sm" id="g-quiz-user-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-quiz-user-menu"><i data-icon="user"></i><span class="sr-only">learner@example.com</span></button>
+            <div class="dropdown-menu" id="g-quiz-user-menu" role="menu" aria-labelledby="g-quiz-user-trigger">
+              <div role="group" aria-labelledby="g-quiz-user-label">
+                <p class="dropdown-label" id="g-quiz-user-label" role="presentation">learner@example.com</p>
+                <div class="dropdown-separator" role="separator"></div>
+                <a class="dropdown-item" role="menuitem" href="#g-account">Аккаунт</a>
+                <a class="dropdown-item" role="menuitem" href="#g-sign-in">Выйти</a>
+              </div>
+            </div>
+          </div>
+          <button class="toggle" type="button" data-variant="outline" data-size="icon-sm" data-theme-toggle aria-pressed="false" aria-label="Тёмное оформление"><i data-icon="moon"></i></button>
+        </div>
+      </header>
+      <div class="step-layout">
+        <div class="step-main">
+          <div class="rail-slot" data-moves-to="rail" hidden></div>
+          <div class="step-header">
+            <a class="step-module" href="#g-module">Введение в разработку с ИИ</a>
+            <h4 class="step-title" tabindex="-1">Квиз: Устройство агента: цикл, харнесс, инструменты, MCP</h4>
+          </div>
+          <div class="quiz-step">
+            <div data-quiz data-need="2" data-quiz-views="question:1 right:1=b! wrong:1=a!" data-passed-state="passed" data-failed-state="attempt-failed">
+              <p class="sr-only" role="status" aria-live="polite" data-quiz-status></p>
+              <div class="quiz-question" data-quiz-question data-answer="b">
+                <div class="question-progress">
+                  <h5 id="g-oq1-heading" tabindex="-1">Вопрос 1 из 2</h5>
+                  <div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div>
+                </div>
+                <div class="quiz-prompt">
+                  <p class="icon-note" id="g-oq1-hint"><i data-icon="info"></i>Вопрос с одним верным ответом</p>
+                  <div class="prose" id="g-oq1-prompt"><p>Кто выполняет вызов инструмента <code>read_file</code>?</p></div>
+                </div>
+                <div class="choice-group" data-variant="plain" role="radiogroup" aria-labelledby="g-oq1-prompt" aria-describedby="g-oq1-hint">
+                <label class="choice"><input class="radio" type="radio" name="g-oq1" value="a"><span class="choice-text">Модель</span></label>
+                <label class="choice"><input class="radio" type="radio" name="g-oq1" value="b"><span class="choice-text">Харнесс</span></label>
+                <label class="choice"><input class="radio" type="radio" name="g-oq1" value="c"><span class="choice-text">Сервер <code>MCP</code> без проверки разрешений</span></label>
+                </div>
+                <button class="button" type="button" data-quiz-check aria-disabled="true" aria-describedby="g-oq1-hint">Проверить</button>
+                <div class="explanation" data-quiz-explanation hidden><h6>Пояснение</h6><p>Модель только называет инструмент и его аргументы. Запускает его харнесс.</p></div>
+              </div>
+              <div class="quiz-question" data-quiz-question data-answer="a b" hidden>
+                <div class="question-progress">
+                  <h5 id="g-oq2-heading" tabindex="-1">Вопрос 2 из 2</h5>
+                  <div class="progress" aria-hidden="true" style="--progress-value: 50%"><span class="progress-indicator"></span></div>
+                </div>
+                <div class="quiz-prompt">
+                  <p class="icon-note" id="g-oq2-hint"><i data-icon="info"></i>Вопрос с несколькими верными ответами, засчитывается точный набор</p>
+                  <div class="prose" id="g-oq2-prompt"><p>Что попадает в контекст после вызова инструмента?</p></div>
+                </div>
+                <div class="choice-group" data-variant="plain" role="group" aria-labelledby="g-oq2-prompt" aria-describedby="g-oq2-hint">
+                <label class="choice"><input class="checkbox" type="checkbox" name="g-oq2" value="a"><span class="choice-text">Вывод инструмента</span></label>
+                <label class="choice"><input class="checkbox" type="checkbox" name="g-oq2" value="b"><span class="choice-text">Текст ошибки, если вызов не удался</span></label>
+                <label class="choice"><input class="checkbox" type="checkbox" name="g-oq2" value="c"><span class="choice-text">Исходный код харнесса</span></label>
+                </div>
+                <button class="button" type="button" data-quiz-check aria-disabled="true" aria-describedby="g-oq2-hint">Проверить</button>
+                <div class="explanation" data-quiz-explanation hidden><h6>Пояснение</h6><p>Модель видит только то, что харнесс вернул: вывод или ошибку.</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <nav class="rail" aria-label="Навигация по модулю" data-region>
+          <div class="rail-body" data-moves="rail" data-below="80rem">
+            <a class="button rail-next" data-size="sm" href="#g-next">Далее<i data-icon="arrow-right"></i></a>
+            <button class="rail-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><i data-icon="list-ordered"></i><span class="rail-row-text"><span class="rail-row-title">Навигация по модулю</span> <span class="rail-row-note">Квиз</span></span></button>
+            <div class="separator" role="separator"></div>
+            <div class="rail-progress">
+              <p class="rail-progress-text" id="g-quiz-progress"><span>Завершено</span> <span>1 / 6</span></p>
+              <div class="progress" role="progressbar" aria-labelledby="g-quiz-progress" aria-valuemin="0" aria-valuemax="6" aria-valuenow="1" aria-valuetext="1 из 6" style="--progress-value: 16.67%"><span class="progress-indicator"></span></div>
+            </div>
+            <div class="rail-own">
+              <button class="button" type="button" data-variant="outline" data-size="sm" data-goto-state="question" data-focus="#g-oq1-heading">Пройти заново</button>
+              <button class="rail-row" type="button" aria-haspopup="dialog" data-dialog-open="g-theory-dialog"><i data-icon="book-open"></i><span class="rail-row-text"><span class="rail-row-title">Теория</span> <span class="rail-row-note">Освежить, если забылось</span></span></button>
+            </div>
+          </div>
+        </nav>
+      </div>
+      </div>
+    </div></div>
+    <p class="gallery-note">Choose an answer and press "Проверить": the options lock, the chosen ones are marked, and the button carries the verdict and goes on. "Пройти заново" is always active, mid-attempt and after a pass: data-goto-state="question" with data-focus on the first question's heading. "Далее" is always open. Exam mode has the same rail; its "Пройти заново" acts only after a failed send that does not close the quiz. Otherwise it is disabled in .rail-reason, below, with "Доступно после отправки ответов", "Квиз пройден" or "Квиз закрыт: попытки исчерпаны".</p>
+    <div class="demo-narrow" lang="ru">
+      <div class="rail-reason">
+        <button class="button" type="button" data-variant="outline" data-size="sm" aria-disabled="true" aria-describedby="g-restart-off-reason">Пройти заново</button>
+        <p class="disabled-reason" id="g-restart-off-reason">Доступно после отправки ответов</p>
       </div>
     </div>
-    <p class="gallery-note">A lesson step page (.app[data-shell="step"]) shows "Меню" at every width. Below 48rem the toggle shows its icon only (its name stays "Тёмное оформление"); below 480px the gaps tighten and the email is cut at 6rem. When the row still does not fit (320px, 400 % zoom) .topbar-end moves to a second row, right-aligned. The header is not sticky.</p>
+    <div class="stack" data-gap="6" lang="ru">
+      <div class="quiz-result" role="group" tabindex="-1" aria-labelledby="g-res-fail" aria-describedby="g-res-fail-text">
+        <h4 class="gallery-h2" id="g-res-fail">Верно 3 из 6. Нужно 5.</h4>
+        <p id="g-res-fail-text">В новой попытке будут все вопросы.</p>
+      </div>
+      <div class="quiz-result" role="group" tabindex="-1" aria-labelledby="g-res-pass" aria-describedby="g-res-pass-text">
+        <h4 class="gallery-h2" id="g-res-pass">Квиз пройден. Верно 5 из 6. Нужно 5.</h4>
+        <p id="g-res-pass-text">Ниже верные ответы и пояснения.</p>
+      </div>
+    </div>
+    <p class="gallery-note">Result (.quiz-result): it replaces the question and takes focus. After a pass the review follows as in "Composition: quiz review", on the whole column.</p>
+  </div>
+
+  <!-- #764: the practice step page. On the page: <div class="app" data-shell="step" data-layout="workspace">, h1.step-title.sr-only
+       first in main, "Уведомления" after the header, .proto-chrome with data-proto-chrome after .app, as on
+       every page with the new header. -->
+  <div class="gallery-section">
+    <h3>Composition: practice workspace (#764)</h3>
+    <div class="demo-scroll-x" lang="ru"><div class="demo-box demo-step-wide demo-workspace">
+      <div class="app" data-shell="step" data-layout="workspace">
+      <header class="topbar" data-region>
+        <a class="topbar-brand" href="#g-home">Академия</a>
+        <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-menu" data-dialog-open="g-sheet-menu"><i data-icon="menu"></i>Меню</button>
+        <div class="topbar-links">
+          <a class="button" data-variant="ghost" data-size="sm" href="#g-home">Моё обучение</a>
+          <div class="dropdown">
+            <button class="button" type="button" data-variant="ghost" data-size="sm" id="g-practice-courses-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-practice-courses-menu">Все курсы<i data-icon="chevron-down"></i></button>
+            <div class="dropdown-menu" id="g-practice-courses-menu" role="menu" data-align="start" aria-labelledby="g-practice-courses-trigger">
+              <a class="dropdown-item" role="menuitem" href="#g-course" aria-current="true"><span>ИИ для разработчиков</span><i data-icon="check"></i></a>
+              <a class="dropdown-item" role="menuitem" href="#g-course-2">Claude Certified Developer - Foundations: подготовка к экзамену</a>
+              <div class="dropdown-separator" role="separator"></div>
+              <a class="dropdown-item" role="menuitem" href="#g-my-courses">Мои курсы</a>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-end">
+          <div class="dropdown">
+            <button class="button" type="button" data-variant="outline" data-size="icon-sm" id="g-practice-user-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-practice-user-menu"><i data-icon="user"></i><span class="sr-only">learner@example.com</span></button>
+            <div class="dropdown-menu" id="g-practice-user-menu" role="menu" aria-labelledby="g-practice-user-trigger">
+              <div role="group" aria-labelledby="g-practice-user-label">
+                <p class="dropdown-label" id="g-practice-user-label" role="presentation">learner@example.com</p>
+                <div class="dropdown-separator" role="separator"></div>
+                <a class="dropdown-item" role="menuitem" href="#g-account">Аккаунт</a>
+                <a class="dropdown-item" role="menuitem" href="#g-sign-in">Выйти</a>
+              </div>
+            </div>
+          </div>
+          <button class="toggle" type="button" data-variant="outline" data-size="icon-sm" data-theme-toggle aria-pressed="false" aria-label="Тёмное оформление"><i data-icon="moon"></i></button>
+        </div>
+      </header>
+      <div class="step-layout">
+        <div class="step-main">
+          <h4 class="sr-only" tabindex="-1">Практика: Устройство агента: цикл, харнесс, инструменты, MCP</h4>
+          <p class="sr-only" role="status" aria-live="polite" data-live-key="env-status"></p>
+          <p class="sr-only" role="status" aria-live="polite" data-live-key="check-status"></p>
+          <p class="sr-only" role="status" aria-live="polite" data-live-key="file-status"></p>
+          <div class="rail-slot" data-moves-to="rail" data-region hidden></div>
+          <div class="workspace">
+            <div class="workspace-slot" data-moves-to="tools" hidden></div>
+
+            <!-- 1. Файлы -->
+            <section class="workspace-files" aria-labelledby="g-files-heading" data-region data-region-focus="[role='treeitem'][tabindex='0']">
+              <h5 class="sr-only" id="g-files-heading">Файлы</h5>
+              <div class="files-body" data-moves="files" data-below="64rem">
+                <div class="tree-tools" role="toolbar" aria-label="Файлы">
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Новый файл" data-tooltip="g-tree-new-file" data-tree-tool="new-file"><i data-icon="file-plus"></i></button><span class="tooltip" role="tooltip" id="g-tree-new-file" data-side="bottom">Новый файл</span></div>
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Новая папка" data-tooltip="g-tree-new-folder" data-tree-tool="new-folder"><i data-icon="folder-plus"></i></button><span class="tooltip" role="tooltip" id="g-tree-new-folder" data-side="bottom">Новая папка</span></div>
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Поиск файлов" data-tooltip="g-tree-search-files" data-tree-tool="search-files"><i data-icon="search"></i></button><span class="tooltip" role="tooltip" id="g-tree-search-files" data-side="bottom">Поиск файлов</span></div>
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Поиск в файлах" data-tooltip="g-tree-search-text" data-tree-tool="search-text"><i data-icon="text-search"></i></button><span class="tooltip" role="tooltip" id="g-tree-search-text" data-side="bottom">Поиск в файлах</span></div>
+                <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Обновить" data-tooltip="g-tree-refresh" data-tree-tool="refresh"><i data-icon="refresh-cw"></i></button><span class="tooltip" role="tooltip" id="g-tree-refresh" data-side="bottom">Обновить</span></div>
+                </div>
+                <div class="tree-field" hidden><label for="g-tree-input">Новый файл</label><input class="input" id="g-tree-input" autocomplete="off" spellcheck="false"><p class="muted" data-tree-count></p></div>
+                <ul class="tree" role="tree" aria-label="Файлы">
+                  <li role="treeitem" aria-expanded="true" aria-label="work"><span class="tree-row"><i data-icon="folder"></i>work</span>
+                    <ul role="group">
+                      <li role="treeitem" data-opens-tab="g-ws-tab-file"><span class="tree-row"><i data-icon="file-text"></i>agent.py</span></li>
+                      <li role="treeitem"><span class="tree-row"><i data-icon="file-text"></i>notes.md</span></li>
+                      <li role="treeitem"><span class="tree-row"><i data-icon="file-text"></i>test_agent.py</span></li>
+                      <li role="treeitem"><span class="tree-row"><i data-icon="file-text"></i>tools.json</span></li>
+                    </ul>
+                  </li>
+                </ul>
+              </div>
+            </section>
+            <div class="workspace-split" data-split="files" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ширина дерева файлов" aria-valuemin="15" aria-valuemax="40" aria-valuenow="19" data-presets="19 28 15"><span class="workspace-split-grip"></span></div>
+
+            <!-- 2. Урок -->
+            <section class="workspace-lesson" aria-labelledby="g-lesson-heading" data-region>
+              <h5 class="sr-only" id="g-lesson-heading">Урок</h5>
+              <div class="tabs-list" data-variant="strip" role="tablist" aria-labelledby="g-lesson-heading">
+                <button class="tabs-trigger" type="button" role="tab" id="g-ws-tab-task" aria-controls="g-ws-panel-task" aria-selected="true">Задание</button>
+                <button class="tabs-trigger" type="button" role="tab" id="g-ws-tab-output" aria-controls="g-ws-panel-output" aria-selected="false">Вывод</button>
+                <span class="file-tab" role="presentation"><button class="tabs-trigger" type="button" role="tab" id="g-ws-tab-file" aria-controls="g-ws-panel-file" aria-selected="false" aria-keyshortcuts="Delete"><span>agent.py</span><span data-unsaved><span class="sr-only">, не сохранён</span><span class="unsaved-mark" aria-hidden="true"></span></span></button><button class="file-tab-close" type="button" tabindex="-1" aria-hidden="true" title="Закрыть agent.py"><i data-icon="x"></i></button></span>
+              </div>
+              <div class="workspace-panel" role="tabpanel" id="g-ws-panel-task" aria-labelledby="g-ws-tab-task" tabindex="0">
+                <div class="prose">
+                  <p>Допишите цикл агента в файле <code>agent.py</code>. Он вызывает инструмент, который выбрала модель, и возвращает вывод в контекст. Лимит шагов уже задан, менять его не нужно.</p>
+                  <div class="code-block"><pre data-scroll-label="Пример запуска"><code>python agent.py "Сколько строк в notes.md?"</code></pre></div>
+                  <h5 class="gallery-h1">Как проверить решение</h5>
+                  <ol>
+                    <li>Откройте <code>agent.py</code> в дереве файлов. Вкладка появится рядом с "Вывод".</li>
+                    <li>Допишите функцию <code>run_step</code>. Файл сохраняется сам.</li>
+                    <li>Нажмите "Проверить" в панели справа. Результат появится во вкладке "Вывод".</li>
+                  </ol>
+                </div>
+              </div>
+              <div class="workspace-panel" role="tabpanel" id="g-ws-panel-output" aria-labelledby="g-ws-tab-output" tabindex="0" hidden>
+                <div class="checks-panel"><h3 class="sr-only" id="g-ws-checks-heading" tabindex="-1">Проверки</h3><p class="muted">Проверок ещё не было</p></div>
+              </div>
+              <div class="workspace-panel" data-flush role="tabpanel" id="g-ws-panel-file" aria-labelledby="g-ws-tab-file" hidden>
+                <div class="code-editor"><pre class="code-editor-gutter" aria-hidden="true"></pre><textarea class="code-editor-text" aria-label="agent.py" aria-describedby="g-keys-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">MAX_STEPS = 8
+
+
+def run_step(model, tools, context):
+    call = model.next_call(context)
+    if call is None:
+        return context
+    result = tools[call.name](**call.arguments)
+    return context + [result]</textarea></div>
+              </div>
+            </section>
+            <div class="workspace-split" data-split="env" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Высота нижней панели" aria-valuemin="15" aria-valuemax="75" aria-valuenow="35" data-presets="35 50 20"><span class="workspace-split-grip"></span></div>
+
+            <!-- 3. Окружение. A .workspace-line stands before the tab list only while the environment needs a word. -->
+            <section class="workspace-env" aria-labelledby="g-env-heading" data-region>
+              <h5 class="sr-only" id="g-env-heading">Окружение</h5>
+              <div class="tabs-list" data-variant="strip" role="tablist" aria-labelledby="g-env-heading">
+                <button class="tabs-trigger" type="button" role="tab" id="g-ws-tab-help" aria-controls="g-ws-panel-help" aria-selected="true">Инструкция</button>
+                <button class="tabs-trigger" type="button" role="tab" id="g-ws-tab-term1" aria-controls="g-ws-panel-term1" aria-selected="false">Терминал 1</button>
+                <button class="tabs-trigger" type="button" role="tab" id="g-ws-tab-term2" aria-controls="g-ws-panel-term2" aria-selected="false">Терминал 2</button>
+                <button class="tabs-trigger" type="button" role="tab" id="g-ws-tab-task2" aria-controls="g-ws-panel-task2" aria-selected="false">Задание</button>
+              </div>
+              <div class="workspace-panel" role="tabpanel" id="g-ws-panel-help" aria-labelledby="g-ws-tab-help" tabindex="0">
+                <div class="prose">
+                  <h5 class="gallery-h1">Как устроена страница</h5>
+                  <ul>
+                    <li>Слева дерево файлов рабочей папки.</li>
+                    <li>В центре задание, вывод проверки и открытые файлы. Файлы сохраняются сами.</li>
+                    <li>Внизу два терминала, задание и эта инструкция.</li>
+                    <li>Справа панель "Инструменты": проверка, показ дерева и нижней панели, клавиши, действия с окружением.</li>
+                  </ul>
+                  <p id="g-keys-text">F6 переходит к следующей области, Shift+F6 к предыдущей. То же делают Ctrl+Shift+. (клавиша Ю) и Ctrl+Shift+, (клавиша Б), в том числе внутри терминала и редактора.</p>
+                </div>
+              </div>
+              <div class="workspace-panel" data-flush role="tabpanel" id="g-ws-panel-term1" aria-labelledby="g-ws-tab-term1" hidden><div class="terminal-frame" tabindex="0" role="group" aria-label="Терминал 1" aria-describedby="g-keys-text"><pre class="terminal-output"><span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ <span class="terminal-cursor"> </span></pre></div></div>
+              <div class="workspace-panel" data-flush role="tabpanel" id="g-ws-panel-term2" aria-labelledby="g-ws-tab-term2" hidden><div class="terminal-frame" tabindex="0" role="group" aria-label="Терминал 2" aria-describedby="g-keys-text"><pre class="terminal-output"><span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ <span class="terminal-cursor"> </span></pre></div></div>
+              <div class="workspace-panel" role="tabpanel" id="g-ws-panel-task2" aria-labelledby="g-ws-tab-task2" tabindex="0" hidden><div class="prose"><p>Допишите цикл агента в файле <code>agent.py</code>.</p></div></div>
+            </section>
+
+            <!-- 4. Инструменты -->
+            <div class="workspace-tools" role="toolbar" aria-label="Инструменты" aria-orientation="vertical" data-region data-moves="tools" data-below="64rem">
+              <div class="tooltip-anchor"><button class="tool-button" type="button" data-tone="primary" aria-label="Проверить" data-tooltip="g-check-tip" data-goto-state="result" data-select-tab="g-ws-tab-output"><i data-icon="play"></i></button><span class="tooltip" role="tooltip" id="g-check-tip" data-side="left">Проверить</span></div>
+              <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Дерево файлов" data-tooltip="g-tree-tip" data-toggle-region="files" data-narrow-dialog="g-sheet-files" aria-pressed="true"><i data-icon="panel-left"></i></button><span class="tooltip" role="tooltip" id="g-tree-tip" data-side="left">Дерево файлов</span></div>
+              <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Нижняя панель" data-tooltip="g-bottom-tip" data-toggle-region="env" aria-pressed="true"><i data-icon="panel-bottom"></i></button><span class="tooltip" role="tooltip" id="g-bottom-tip" data-side="left">Нижняя панель</span></div>
+              <div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Клавиши" data-tooltip="g-keys-tip" data-popover aria-expanded="false" aria-controls="g-keys"><i data-icon="keyboard"></i></button><span class="tooltip" role="tooltip" id="g-keys-tip" data-side="left">Клавиши</span>
+                <div class="popover" id="g-keys" role="group" aria-label="Клавиши" hidden><dl class="key-list"><dt><kbd class="kbd">F6</kbd></dt><dd>следующая область</dd><dt><kbd class="kbd">Shift</kbd><kbd class="kbd">F6</kbd></dt><dd>предыдущая область</dd><dt><kbd class="kbd">Ctrl</kbd><kbd class="kbd">Shift</kbd><kbd class="kbd">.</kbd></dt><dd>следующая область, если F6 занята</dd><dt><kbd class="kbd">Ctrl</kbd><kbd class="kbd">Shift</kbd><kbd class="kbd">,</kbd></dt><dd>предыдущая область, если F6 занята</dd></dl></div></div>
+              <div class="dropdown tooltip-anchor" data-foot><button class="tool-button" type="button" id="g-ws-actions" aria-label="Действия" aria-describedby="g-ws-actions-state" data-tooltip="g-ws-actions-tip" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-ws-actions-menu"><i data-icon="plug"></i></button><span class="tooltip" role="tooltip" id="g-ws-actions-tip" data-side="left">Действия <span class="tooltip-reason" id="g-ws-actions-state">Окружение работает</span></span>
+                <div class="dropdown-menu" id="g-ws-actions-menu" role="menu" data-side="left" aria-labelledby="g-ws-actions"><button class="dropdown-item" type="button" role="menuitem"><span class="dropdown-item-body">Перезапустить окружение</span></button><button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false"><span class="dropdown-check" aria-hidden="true"></span>Режим для экранного диктора</button></div></div>
+            </div>
+          </div>
+        </div>
+        <nav class="rail" aria-label="Навигация по модулю" data-region>
+          <div class="rail-body" data-moves="rail" data-below="80rem">
+            <a class="button rail-next" data-size="sm" href="#g-next">Далее<i data-icon="arrow-right"></i></a>
+            <button class="rail-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><i data-icon="list-ordered"></i><span class="rail-row-text"><span class="rail-row-title">Навигация по модулю</span> <span class="rail-row-note">Практика</span></span></button>
+            <div class="separator" role="separator"></div>
+            <div class="rail-progress">
+              <p class="rail-progress-text" id="g-practice-progress"><span>Завершено</span> <span>1 / 6</span></p>
+              <div class="progress" role="progressbar" aria-labelledby="g-practice-progress" aria-valuemin="0" aria-valuemax="6" aria-valuenow="1" aria-valuetext="1 из 6" style="--progress-value: 16.67%"><span class="progress-indicator"></span></div>
+            </div>
+            <div class="rail-own">
+              <button class="rail-row" type="button" aria-haspopup="dialog" data-dialog-open="g-theory-dialog"><i data-icon="book-open"></i><span class="rail-row-text"><span class="rail-row-title">Теория</span> <span class="rail-row-note">Освежить, если забылось</span></span></button>
+              <div class="rail-reason"><button class="button" type="button" data-variant="outline" data-size="sm">Сбросить</button></div>
+            </div>
+          </div>
+        </nav>
+      </div>
+      <dialog class="sheet" id="g-sheet-files" aria-labelledby="g-sheet-files-title">
+        <div class="sheet-header"><h2 class="sheet-title" id="g-sheet-files-title">Файлы</h2></div>
+        <div data-moves-to="files" hidden></div>
+        <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+      </dialog>
+      </div>
+    </div></div>
+    <p class="gallery-note">Edge to edge, 1px separators, no card. From 64rem one window high, each region scrolls by itself. Below it: the strip as a row, "Урок", "Окружение", the page scrolls, "Дерево файлов" opens the Sheet.</p>
+    <div class="demo-box" lang="ru">
+      <div class="workspace-tools" role="toolbar" aria-label="Инструменты"><div class="tooltip-anchor"><button class="tool-button" type="button" aria-label="Проверить" data-tooltip="g-check-off-tip" aria-describedby="g-check-off-reason" aria-disabled="true"><i data-icon="play"></i></button><span class="tooltip" role="tooltip" id="g-check-off-tip" data-side="left">Проверить <span class="tooltip-reason" id="g-check-off-reason">Окружение запускается, проверка станет доступна после запуска</span></span></div></div>
+      <div class="workspace-line"><span class="spinner" aria-hidden="true"></span><p>Создаём окружение <span class="timer" role="timer">0:07</span></p></div>
+      <div class="workspace-line"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><p>Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".</p><button class="button" type="button" data-size="sm">Повторить</button><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="g-ws-details">Подробности</button><pre class="error-details" id="g-ws-details" hidden>docker-unavailable</pre></div>
+      <div class="workspace-line"><span class="status-icon" data-status="warning" aria-hidden="true"></span><p>Файл изменился в терминале</p><button class="button" type="button" data-variant="secondary" data-size="sm">Загрузить новую версию</button><button class="button" type="button" data-variant="ghost" data-size="sm">Оставить мою</button></div>
+    </div>
+    <div class="demo-narrow" lang="ru">
+      <div class="rail-reason">
+        <button class="button" type="button" data-variant="outline" data-size="sm" aria-disabled="true" aria-describedby="g-reset-off-reason">Сбросить</button>
+        <p class="disabled-reason" id="g-reset-off-reason">Доступно, когда окружение работает</p>
+      </div>
+      <p class="tree-empty">Файлы появятся, когда окружение запустится</p>
+    </div>
+    <p class="gallery-note">.rail-reason: a disabled control of the rail and its reason (below 80rem the button keeps its own width). .tree-empty: the line in place of the tree. .workspace-line: the environment status before the tab list of region 3; a file message before the .code-editor. A disabled "Проверить": aria-describedby its reason, which is also the tooltip and the first line of "Вывод".</p>
+  </div>
+
+  <!-- #764: the two cards and the programme block of the dashboard. The course page uses .program without the h3. -->
+  <div class="gallery-section">
+    <h3>Composition: lesson and project cards, "Программа обучения" (#764)</h3>
+    <div class="stack" data-gap="6" lang="ru">
+      <div class="lead-cards">
+        <div class="lead">
+          <div class="lead-card">
+            <div class="lead-card-text"><p>Введение в разработку с ИИ</p><h2><a href="#g-lesson">Урок: Устройство агента: цикл, харнесс, инструменты, MCP</a></h2><p class="muted">Реализует минимальный цикл агента: модель выбирает инструмент, харнесс исполняет его</p></div>
+            <i data-icon="chevron-right"></i>
+          </div>
+          <div class="progress" role="progressbar" aria-label="Прогресс курса" aria-valuemin="0" aria-valuemax="37" aria-valuenow="1" aria-valuetext="1 из 37" style="--progress-value: 2.7%"><span class="progress-indicator"></span></div>
+        </div>
+        <div class="lead">
+          <div class="lead-card">
+            <div class="lead-card-text"><p class="muted">Проект</p><h2><a href="#g-project">Итоговый проект: календарь звонков</a></h2><p class="muted">Не начат</p></div>
+            <i data-icon="chevron-right"></i>
+          </div>
+          <div class="progress" role="progressbar" aria-label="Прогресс проекта" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0" aria-valuetext="0 из 8" style="--progress-value: 0%"><span class="progress-indicator"></span></div>
+        </div>
+      </div>
+      <section class="program" aria-labelledby="g-program-title">
+        <h2 class="program-title" id="g-program-title"><button class="program-trigger" type="button" data-collapsible aria-expanded="true" aria-controls="g-program-body"><i data-icon="file-text"></i><span>Программа обучения</span><i data-icon="chevron-down"></i></button></h2>
+        <div class="program-body" id="g-program-body">
+          <div class="program-group">
+            <h3 id="g-program-course">ИИ для разработчиков</h3>
+            <ul class="module-list" role="list" aria-labelledby="g-program-course">
+                <li><button class="module-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><span class="module-title">Введение в разработку с ИИ<span class="sr-only-inline">, в процессе</span></span><span class="dot" data-fill="half" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><span class="module-title">Spec Driven Development<span class="sr-only-inline">, не начат</span></span><span class="dot" data-fill="empty" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><span class="module-title">Паттерны агентной разработки<span class="sr-only-inline">, не начат</span></span><span class="dot" data-fill="empty" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><span class="module-title">Оркестрация субагентов и мультиагентные пайплайны<span class="sr-only-inline">, не начат</span></span><span class="dot" data-fill="empty" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" aria-haspopup="dialog" data-dialog-open="g-module-dialog"><i data-icon="square-terminal"></i><span class="sr-only">Проект </span><span class="module-title">Итоговый проект: календарь звонков<span class="sr-only-inline">, не начат</span></span><span class="dot" data-fill="empty" aria-hidden="true"></span></button></li>
+                <li><div class="module-row"><span class="module-title">Работа с legacy-кодом<span class="module-note">Уроки модуля готовятся</span></span></div></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+    <p class="gallery-note">The heading's link covers its card. One card alone takes the row. A module is a button that opens its dialog; two columns from 48rem, down the first and then the second. No counted lesson or progress not read: no .dot and no words after the title.</p>
   </div>
 
   <div class="gallery-section">
@@ -933,7 +1359,7 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
       <button class="toggle" type="button" role="radio" aria-checked="true" tabindex="0">Неверные: 4</button>
       <button class="toggle" type="button" role="radio" aria-checked="false" tabindex="-1">Все вопросы: 35</button>
     </div>
-    <p class="gallery-note">Toggle, outline variant (shadcn registry toggle.tsx and its cn-toggle style: rounded-md, text-sm 500, border-input; height as the Button): "Отметить вопрос" with the lucide flag icon (inline SVG, ISC, aria-hidden), off and pressed. The label never changes; aria-pressed is the state. Pressed: 2px --primary edge, --muted fill, the flag filled in --warning. ToggleGroup (single, spacing 0): the review switch named "Показать"; items are role="radio" with aria-checked, as Radix renders them (Radix also sets data-state; the prototypes leave it out, because proto.js reads data-state as the prototype state list); one Tab stop, the arrow keys move and select; the selected item is the Tabs pill.</p>
+    <p class="gallery-note">Toggle, outline variant (shadcn registry toggle.tsx and its cn-toggle style: rounded-md, text-sm 500, border-input; height as the Button): "Отметить вопрос" with the lucide flag icon (inline SVG, ISC, aria-hidden), off and pressed. The label never changes; aria-pressed is the state. Pressed: 2px --primary edge, --muted fill, the flag filled in --warning. ToggleGroup (single, spacing 0): the review switch named "Показать"; items are role="radio" with aria-checked, as Radix renders them (Radix also sets data-state; the prototypes leave it out, because proto.js reads data-state as the prototype state list); one Tab stop, the arrow keys move focus, Enter or Space selects; the selected item is the Tabs pill.</p>
   </div>
 
   <div class="gallery-section">
@@ -1209,6 +1635,7 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
 
   <div class="gallery-section">
     <h3>Composition: quiz panel, blocked send</h3>
+    <p class="gallery-note">Exam mode and the older lesson page. An ordinary quiz is "quiz step page" above: no attempts left, no closing, no rules line. The parts together, not one screen: exam mode shows one question at a time ("exam screen, question view"), and the error summary and "Отправить ответы" stand in the pre-send summary.</p>
     <div class="quiz" lang="ru">
       <div class="quiz-intro">
         <h4 class="gallery-h2" id="g-quiz-heading" tabindex="-1">Квиз: effort, поверхности и локальные модели</h4>
@@ -1222,8 +1649,8 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
         <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
         <p class="alert-title" id="g-quiz-summary-title">Ответьте на все вопросы: осталось 2</p>
         <ul class="alert-links" role="list">
-          <li><a href="#g-q4-a">Вопрос 4 из 6: выберите ответ</a></li>
-          <li><a href="#g-q6-a">Вопрос 6 из 6: выберите хотя бы один вариант</a></li>
+          <li><button class="button" type="button" data-variant="link">Вопрос 4 из 6: выберите ответ</button></li>
+          <li><button class="button" type="button" data-variant="link">Вопрос 6 из 6: выберите хотя бы один вариант</button></li>
         </ul>
       </div>
       <div class="question" data-anchor-block>
@@ -1241,8 +1668,9 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
         <h4 class="gallery-h3" id="g-q6-heading">Вопрос 6 из 6</h4>
         <div class="prose" id="g-q6-prompt"><p>Команда спорит, переводить ли часть работы агента на локальную модель. Какие доводы действительно оправдывают локальный запуск? Выберите все верные.</p></div>
         <p class="field-description" id="g-q6-note">Засчитывается только точный набор ответов</p>
+        <p class="field-description" id="g-q6-pick">Выберите все верные. Выбрано 0</p>
         <p class="field-error" id="g-q6-error">Выберите хотя бы один вариант</p>
-        <div class="choice-group" role="group" aria-labelledby="g-q6-heading" aria-describedby="g-q6-prompt g-q6-note g-q6-error">
+        <div class="choice-group" role="group" aria-labelledby="g-q6-heading" aria-describedby="g-q6-prompt g-q6-note g-q6-pick g-q6-error">
           <label class="choice"><input class="checkbox" type="checkbox" id="g-q6-a"><span class="choice-text">Код или данные по договору не могут покидать машину разработчика</span></label>
           <label class="choice"><input class="checkbox" type="checkbox"><span class="choice-text">Локальная модель бесплатна, значит любая задача на ней выйдет дешевле</span></label>
           <label class="choice"><input class="checkbox" type="checkbox"><span class="choice-text">Работа идёт в закрытом контуре или офлайн, без доступа к облаку</span></label>
@@ -1251,7 +1679,7 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
       </div>
       <button class="button" type="button">Отправить ответы</button>
     </div>
-    <p class="gallery-note">Panel order: heading (the check title, data; h2 tabindex="-1" on the page), header, result block, error summary, questions, send error, "Отправить ответы". The header's last-attempt warning is the check row meta's [data-tone="warning"] element. The error summary is the focusable-message Alert (role="group", tabindex="-1", never role="alert") with .alert-links: every link is at least 24px tall and goes to the question's first option; the question block (data-anchor-block) scrolls into view with its heading. Per question: h3 naming the group (aria-labelledby), prompt (.prose), the exact-set note (.field-description, multiple only), the plain-text .field-error (not the app's FieldError, which renders role="alert"), then the group, described by prompt, note and error in that order. Questions are sample data from models-effort-quiz.</p>
+    <p class="gallery-note">Panel order: heading (the check title, data; h2 tabindex="-1" on the page), header, result block, then one question or the pre-send summary (error summary, lists, send error, "Отправить ответы"). The header's last-attempt warning is the check row meta's [data-tone="warning"] element. The error summary is the focusable-message Alert (role="group", tabindex="-1", never role="alert") with .alert-links: every entry is a link Button at least 24px tall that opens its question and focuses the first option; the question block (data-anchor-block) scrolls into view with its heading. Per question: h3 naming the group (aria-labelledby), prompt (.prose), the exact-set note and the pick line (.field-description, multiple only), the plain-text .field-error (not the app's FieldError, which renders role="alert"), then the group, described by prompt, note, pick line and error in that order. Questions are sample data from models-effort-quiz.</p>
   </div>
 
   <div class="gallery-section">
@@ -1433,25 +1861,25 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
 
   <div class="gallery-section">
     <h3>Composition: quiz result block, send error, load error</h3>
+    <p class="gallery-note">Exam mode and the older lesson page. An ordinary quiz is "quiz step page" above: no attempts left, no closing, no rules line.</p>
     <div class="stack" lang="ru">
       <div class="alert" id="g-result-failed" role="group" tabindex="-1" aria-labelledby="g-result-failed-title" aria-describedby="g-result-failed-description g-result-failed-retry">
         <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
-        <p class="alert-title" id="g-result-failed-title">Верно 4 из 6. Нужно 5.</p>
+        <div class="quiz-score"><p class="quiz-score-line" id="g-result-failed-title">Верно 4 из 6. <span class="quiz-score-need">Нужно 5.</span></p><div class="score-bar" aria-hidden="true" style="--progress-value: 66.67%; --mark-value: 83.33%"><div class="progress"><span class="progress-indicator"></span></div><span class="score-bar-mark"><span class="score-bar-mark-label">5</span></span></div></div>
         <p class="alert-description" id="g-result-failed-description">Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки.</p>
         <p class="alert-description" id="g-result-failed-retry">Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.</p>
-        <div class="alert-actions"><button class="button" type="button">Пройти заново</button></div>
       </div>
       <div class="alert" id="g-result-passed" role="group" tabindex="-1" aria-labelledby="g-result-passed-title" aria-describedby="g-result-passed-score g-result-passed-review g-result-passed-lesson">
         <span class="status-icon" data-status="success" aria-hidden="true"></span>
         <p class="alert-title" id="g-result-passed-title">Квиз пройден</p>
-        <p class="alert-description" id="g-result-passed-score">Верно 5 из 6.</p>
+        <div class="quiz-score"><p class="quiz-score-line" id="g-result-passed-score">Верно 5 из 6. <span class="quiz-score-need">Нужно 5.</span></p><div class="score-bar" data-outcome="passed" aria-hidden="true" style="--progress-value: 83.33%; --mark-value: 83.33%"><div class="progress"><span class="progress-indicator"></span></div><span class="score-bar-mark"><span class="score-bar-mark-label">5</span></span></div></div>
         <p class="alert-description" id="g-result-passed-review">Ниже верные ответы и пояснения.</p>
         <p class="alert-description" id="g-result-passed-lesson">Урок пройден</p>
       </div>
       <div class="alert" id="g-result-closed" role="group" tabindex="-1" aria-labelledby="g-result-closed-title" aria-describedby="g-result-closed-score g-result-closed-review">
         <span class="status-icon" data-status="closed" aria-hidden="true"></span>
         <p class="alert-title" id="g-result-closed-title">Квиз не пройден: попытки исчерпаны</p>
-        <p class="alert-description" id="g-result-closed-score">Верно 4 из 6. Нужно 5.</p>
+        <div class="quiz-score"><p class="quiz-score-line" id="g-result-closed-score">Верно 4 из 6. <span class="quiz-score-need">Нужно 5.</span></p><div class="score-bar" aria-hidden="true" style="--progress-value: 66.67%; --mark-value: 83.33%"><div class="progress"><span class="progress-indicator"></span></div><span class="score-bar-mark"><span class="score-bar-mark-label">5</span></span></div></div>
         <p class="alert-description" id="g-result-closed-review">Ниже верные ответы и пояснения.</p>
       </div>
       <div class="alert" id="g-result-refused" role="group" tabindex="-1" aria-labelledby="g-result-refused-title" aria-describedby="g-result-refused-latest">
@@ -1469,63 +1897,7 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
         <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" aria-describedby="g-quiz-load-error-title">Повторить</button></div>
       </div>
     </div>
-    <p class="gallery-note">Result block (failed, passed with the lesson line, closed, refused while the quiz is open) and send error. From #525 (A525-7) the failed result that does not close the quiz carries the line "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку." (last in aria-describedby) and "Пройти заново" in .alert-actions, the default Button while shown (it opens question 1 with the answers kept), in both modes; "Отправить ответы" is secondary meanwhile. Messages: focusable messages (role="group", tabindex="-1", aria-labelledby the title, aria-describedby every line in order), never role="alert". Default variant with the icon of the outcome: cross (failed), check mark (passed), lock (closed), warning (refused); the send error is the destructive variant. One p.alert-description per line; the lesson line comes last. Load error: the plain destructive Alert of the lesson text load error, no role, no tabindex on the Alert; its title an h3 with tabindex="-1" (class alert-title text-sm, focused when "Повторить" fails again; here h4 in the gallery outline), its "Повторить" described by the title; on the page a visually hidden role="status" aria-live="polite" container sits right after the panel heading (not drawn here).</p>
-  </div>
-
-  <div class="gallery-section">
-    <h3>Composition: ordinary quiz, question view (from #525)</h3>
-    <div class="quiz" lang="ru">
-      <div class="question-card">
-        <div class="question" data-anchor-block>
-          <div class="question-progress">
-            <h4 id="g-o1-heading" tabindex="-1">Вопрос 1 из 6</h4>
-            <div class="progress" data-size="thin" aria-hidden="true" style="--progress-value: 16.67%"><span class="progress-indicator"></span></div>
-          </div>
-          <div class="prose" id="g-o1-prompt"><p>Что делает уровень ризонинга в Claude Code?</p></div>
-          <div class="choice-group" role="radiogroup" aria-labelledby="g-o1-heading" aria-describedby="g-o1-prompt">
-            <label class="choice"><input class="radio" type="radio" name="g-o1"><span class="choice-text">Меняет модель на более дешёвую</span></label>
-            <label class="choice"><input class="radio" type="radio" name="g-o1" checked><span class="choice-text">Задаёт, сколько модель думает перед ответом</span></label>
-            <label class="choice"><input class="radio" type="radio" name="g-o1"><span class="choice-text">Ограничивает число вызовов инструментов</span></label>
-          </div>
-        </div>
-        <div class="quiz-footer">
-          <div class="quiz-footer-nav">
-            <button class="button" type="button">Следующий вопрос</button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="quiz" lang="ru">
-      <div class="alert" id="g-o6-result" role="group" tabindex="-1" aria-labelledby="g-o6-result-title" aria-describedby="g-o6-result-description g-o6-result-retry">
-        <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
-        <p class="alert-title" id="g-o6-result-title">Верно 4 из 6. Нужно 5.</p>
-        <p class="alert-description" id="g-o6-result-description">Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки.</p>
-        <p class="alert-description" id="g-o6-result-retry">Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.</p>
-        <div class="alert-actions"><button class="button" type="button">Пройти заново</button></div>
-      </div>
-      <div class="question-card">
-        <div class="question" data-anchor-block>
-          <div class="question-progress">
-            <h4 id="g-o6-heading" tabindex="-1">Вопрос 6 из 6</h4>
-            <div class="progress" data-size="thin" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div>
-          </div>
-          <div class="prose" id="g-o6-prompt"><p>Какие два файла агент читает при запуске? Выберите ДВА.</p></div>
-          <p class="field-description" id="g-o6-note">Засчитывается только точный набор ответов</p>
-          <div class="choice-group" role="group" aria-labelledby="g-o6-heading" aria-describedby="g-o6-prompt g-o6-note">
-            <label class="choice"><input class="checkbox" type="checkbox" checked><span class="choice-text"><code>CLAUDE.md</code> в рабочей папке</span></label>
-            <label class="choice"><input class="checkbox" type="checkbox"><span class="choice-text"><code>README.md</code> в рабочей папке</span></label>
-            <label class="choice"><input class="checkbox" type="checkbox" checked><span class="choice-text"><code>~/.claude/CLAUDE.md</code></span></label>
-          </div>
-        </div>
-        <div class="quiz-footer">
-          <div class="quiz-footer-nav">
-            <button class="button" type="button" data-variant="secondary">Предыдущий вопрос</button>
-            <button class="button" type="button" data-variant="secondary">Отправить ответы</button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <p class="gallery-note">Ordinary mode (A525-6, a quiz of at most 12 questions): one question per screen in a .question-card. Its heading "Вопрос I из Q" (h3 on the page, text-sm 600, tabindex="-1": "Следующий вопрос" and "Предыдущий вопрос" move focus to it) heads .question-progress with the thin bar (.progress[data-size="thin"], aria-hidden: the heading says both numbers); no strip, no navigator, no flag, no pre-send summary. .quiz-footer holds only .quiz-footer-nav: "Предыдущий вопрос" (secondary, not rendered on question 1), then "Следующий вопрос" (default), or "Отправить ответы" on question Q. Second sample: question Q after a failed send that does not close the quiz: the result block (focus target) above the card with the retry line and "Пройти заново", the default Button, and "Отправить ответы" secondary while it shows.</p>
+    <p class="gallery-note">Result block (failed, passed with the lesson line, closed, refused while the quiz is open) and send error. In exam mode the failed result ends with the line "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку." (last in aria-describedby; the older lesson page has no such line). The block holds no button: "Пройти заново" stands in the rail (A764-17), outline sm, in .rail-reason with its reason while disabled (sample under "quiz step page"). While the failed result shows, "Отправить ответы" is secondary. The score line is .quiz-score: the title of a failed result, the first line after the title of a pass or a close. Messages: focusable messages (role="group", tabindex="-1", aria-labelledby the title, aria-describedby every line in order), never role="alert". Default variant with the icon of the outcome: cross (failed), check mark (passed), lock (closed), warning (refused); the send error is the destructive variant. One p.alert-description per line; the lesson line comes last. Load error: the plain destructive Alert of the lesson text load error, no role, no tabindex on the Alert; its title an h3 with tabindex="-1" (class alert-title text-sm, focused when "Повторить" fails again; here h4 in the gallery outline), its "Повторить" described by the title; on the page a visually hidden role="status" aria-live="polite" container sits right after the panel heading (not drawn here).</p>
   </div>
 
   <div class="gallery-section">
@@ -1543,7 +1915,7 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
       <h4><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="g-task-body-folded">Задание</button></h4>
       <div class="prose task-block-body" id="g-task-body-folded" hidden><p>Текст задания.</p></div>
     </div>
-    <p class="gallery-note">A lesson with no practice step shows task.md on its quiz step (A525-17), after the step header and before the quiz's own heading, above question 1's view in both modes. .task-block: a bordered block (radius-xl, no fill); its h2 (h4 here) holds the disclosure "Задание", a ghost sm Button with the chevron, aria-expanded="true" on load; the body is .prose.task-block-body with the rendered task.md. task.md's first heading ("# Задание: ...") is not rendered, since the button already says "Задание" and the step h1 names the lesson; its other headings render one level under the block's h2 (h3 and below, h5 here) at text-base 600. Second sample: folded, as the learner may leave it; it returns as left when question 1 is shown again.</p>
+    <p class="gallery-note">A lesson with no practice step shows task.md on its quiz step (A525-17), after the step head and before the question, above question 1's view in both modes. .task-block: a bordered block (radius-xl, no fill); its h2 (h4 here) holds the disclosure "Задание", a ghost sm Button with the chevron, aria-expanded="true" on load; the body is .prose.task-block-body with the rendered task.md. task.md's first heading ("# Задание: ...") is not rendered, since the button already says "Задание" and the step h1 names the lesson; its other headings render one level under the block's h2 (h3 and below, h5 here) at text-base 600. Second sample: folded, as the learner may leave it; it returns as left when question 1 is shown again.</p>
   </div>
 
   <div class="gallery-section">
@@ -1688,203 +2060,6 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
   </div>
 
   <div class="gallery-section">
-    <h3>Composition: step header (from #525)</h3>
-    <div class="demo-box demo-pad" lang="ru">
-      <div class="step-header">
-          <nav class="breadcrumb" aria-label="Навигация">
-            <ol>
-              <li><a href="#g-course">ИИ для разработчиков</a></li>
-              <li><a href="#g-module">Введение в разработку с ИИ</a></li>
-              <li><a href="#g-lesson-2">Модель, уровень ризонинга и локальные модели</a></li>
-            </ol>
-          </nav>
-          <h4 class="step-title" id="g-sh-title" tabindex="-1">Теория: Модель, уровень ризонинга и локальные модели</h4>
-          <div class="step-header-nav">
-            <a class="button" href="#g-step-quiz">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-            <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-lessons" data-dialog-open="g-sheet-lessons">Уроки модуля</button>
-          </div>
-          <p class="step-meta">около 25 мин</p>
-          <div class="outcomes">
-            <h5><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="g-sh-outcomes">Чему научитесь</button></h5>
-            <ul id="g-sh-outcomes" hidden><li>Выбирать модель и уровень ризонинга под задачу</li><li>Запускать агента на локальной модели через Ollama</li></ul>
-          </div>
-        </div>
-    </div>
-    <dialog class="sheet" id="g-sheet-lessons" data-side="right" aria-labelledby="g-sheet-lessons-title" lang="ru">
-      <div class="sheet-header"><h2 class="sheet-title" id="g-sheet-lessons-title">Уроки модуля</h2></div>
-      <div class="sheet-body">
-        <div class="module-line"><p>2 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 33.33%"><span class="progress-indicator"></span></div></div>
-        <ol class="nav-list" role="list">
-          <li><a class="nav-link" href="#g-lesson-1"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>01. Как устроен агент<span class="sr-only-inline">. Пройден</span></span></a></li>
-          <li><a class="nav-link" href="#g-lesson-2"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>02. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
-            <ol class="nav-list" role="list">
-              <li><a class="nav-link" href="#g-step-theory" aria-current="page">Теория</a></li>
-              <li><a class="nav-link" href="#g-step-quiz"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
-              <li><a class="nav-link" href="#g-step-practice">Практика</a></li>
-            </ol>
-          </li>
-          <li><a class="nav-link" href="#g-lesson-3"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика<span class="sr-only-inline">. Не пройден</span></span></a></li>
-          <li><a class="nav-link" href="#g-lesson-4"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст и планирование<span class="sr-only-inline">. Не начат</span></span></a></li>
-        </ol>
-      </div>
-      <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-    </dialog>
-    <p class="gallery-note">The top of main on every step page (A525-16): .step-header with the breadcrumb (course / module / lesson, every crumb a link), the h1 .step-title "Теория: ...", "Квиз: ..." or "Практика: ..." (tabindex="-1": the focus target after a step change; text-2xl on a phone, text-3xl from 48rem; h4 here in the gallery outline), then .step-header-nav ("Далее" and the button "Уроки модуля", which opens the right Sheet; rendered only below RAIL_BREAKPOINT, 80rem: inside .step-layout it is display: none from there, here it is always shown), then on the theory step .step-meta "около N мин" and the closed disclosure "Чему научитесь" (h2 on the page). No lesson type badge, no lesson status.</p>
-  </div>
-
-  <div class="gallery-section">
-    <h3>Composition: step end "Далее" (from #525)</h3>
-    <div class="stack" lang="ru">
-      <div class="step-end-nav">
-        <a class="button" href="#g-step-quiz">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-      </div>
-      <p class="gallery-note">Theory step, after "Источники": default, as the header's "Далее" there.</p>
-      <div class="step-end-nav">
-        <a class="button" href="#g-step-practice" data-variant="outline">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-      </div>
-      <p class="gallery-note">Quiz step, after the review list or after the result block (a failed attempt's result on question Q's view included; never under a question with no result) while "Пройти заново" is the default Button in view: outline.</p>
-      <div class="step-end-nav">
-        <a class="button" role="link" tabindex="0" aria-disabled="true" aria-describedby="g-end-gated-reason">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-        <p class="disabled-reason" id="g-end-gated-reason">Практика откроется, когда квиз будет пройден или закрыт</p>
-      </div>
-      <p class="gallery-note">Quiz step, gated (ADR-0015): the same role="link", tabindex="0", no href, aria-disabled="true" and R1 reason as the header's, with its own id for aria-describedby.</p>
-    </div>
-    <p class="gallery-note">div.step-end-nav, the last child of main's step content: a second "Далее" so a learner at the end of a long text or a long review goes on without scrolling back to the step header. Rendered only below RAIL_BREAKPOINT (80rem): inside .step-layout it is display: none from there, where the sticky rail's "Далее" is in view; here it is always shown. A border rule, space-10 above and space-6 inside. The same link Button, href, variant and gated form as the first button of .step-header-nav in the same state; "Открыть курс" on the course's last step. Not a landmark and no heading. Not on the practice step: its working surface is window-tall, so the page itself does not scroll past the step header.</p>
-  </div>
-
-  <div class="gallery-section">
-    <h3>Composition: rail "Навигация по модулю" (from #525)</h3>
-    <div class="demo-rail" lang="ru">
-      <nav class="rail" aria-label="Навигация по модулю" data-region>
-        <div class="rail-body">
-          <a class="button rail-next" href="#g-step-quiz">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-          <div class="rail-section">
-            <h5 class="rail-heading" id="g-rail-lessons">Уроки модуля</h5>
-            <div class="module-line"><p>2 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 33.33%"><span class="progress-indicator"></span></div></div>
-            <ol class="nav-list" role="list">
-          <li><a class="nav-link" href="#g-lesson-1"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>01. Как устроен агент<span class="sr-only-inline">. Пройден</span></span></a></li>
-          <li><a class="nav-link" href="#g-lesson-2"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>02. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
-            <ol class="nav-list" role="list">
-              <li><a class="nav-link" href="#g-step-theory" aria-current="page">Теория</a></li>
-              <li><a class="nav-link" href="#g-step-quiz"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
-              <li><a class="nav-link" href="#g-step-practice">Практика</a></li>
-            </ol>
-          </li>
-          <li><a class="nav-link" href="#g-lesson-3"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика<span class="sr-only-inline">. Не пройден</span></span></a></li>
-          <li><a class="nav-link" href="#g-lesson-4"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст и планирование<span class="sr-only-inline">. Не начат</span></span></a></li>
-        </ol>
-          </div>
-          <div class="rail-section">
-            <h5 class="rail-heading" id="g-rail-toc">Содержание</h5>
-            <ol class="nav-list" role="list" aria-labelledby="g-rail-toc">
-              <li><a class="nav-link" href="#g-sec-loop">Как выбрать модель</a></li>
-              <li><a class="nav-link" href="#g-sec-keys">Уровень ризонинга</a></li>
-              <li><a class="nav-link" href="#g-sec-local">Локальные модели</a></li>
-            </ol>
-          </div>
-        </div>
-      </nav>
-    </div>
-    <p class="gallery-note">nav.rail after main (data-region, an F6 stop, landing on "Далее"), --rail-width (18rem) wide and sticky space-8 below the window top from RAIL_BREAKPOINT (80rem); below it the rail is not rendered. .rail-body: "Далее" (.rail-next, a full-width link Button with the lucide arrow-right icon), then a .rail-section with the h2 "Уроки модуля" (h5 here), the module line (an aria-hidden bar) and the lesson list, then on the theory step a second .rail-section "Содержание". Rows are .nav-link: a lesson row leads with its status icon and carries the status as hidden text (". Пройден", ". В процессе", ". Не пройден", ". Не начат"); the current lesson holds its step links, the current step with aria-current="page", a quiz or practice mark as an icon at the row's end with its hidden text (", пройден", ", не пройден", ", пройдена"). "Далее" is the default Button where it is the page's primary action (theory; the quiz step after a pass or the closing failure) and outline elsewhere (below).</p>
-    <div class="demo-rail stack" lang="ru">
-      <a class="button rail-next" href="#g-step-practice" data-variant="outline">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-      <p class="gallery-note">Quiz step while the quiz is open, and the practice step: outline, so "Следующий вопрос", "Отправить ответы", "Пройти заново" or "Проверить" stays the one default Button in view.</p>
-      <a class="button rail-next" role="link" tabindex="0" aria-disabled="true" aria-describedby="g-rail-gated-reason">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-      <p class="disabled-reason" id="g-rail-gated-reason">Практика откроется, когда квиз будет пройден или закрыт</p>
-      <p class="gallery-note">From ADR-0015, the gated "Далее" on the quiz step: role="link", tabindex="0", no href, aria-disabled="true", the R1 reason under it tied by aria-describedby. A send that passes or closes the quiz gives it its href and drops the reason; focus stays on the result block.</p>
-      <a class="button rail-next" href="#g-course">Открыть курс</a>
-      <p class="gallery-note">The last step of the course's last visible lesson: "Открыть курс", the course page, no arrow.</p>
-    </div>
-  </div>
-
-  <div class="gallery-section">
-    <h3>Composition: step page layout (from #525)</h3>
-    <div class="demo-box demo-scroll-x" tabindex="0" role="region" aria-label="Пример: страница шага" lang="ru">
-      <div class="demo-step-wide">
-        <div class="app" data-shell="step">
-          <header class="topbar" data-region>
-        <a class="topbar-brand" href="#g-home">Академия</a>
-        <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-menu" data-dialog-open="g-sheet-menu"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
-        <div class="topbar-end">
-          <button class="toggle" type="button" data-theme-toggle aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
-          <div class="dropdown">
-            <button class="button" type="button" data-variant="ghost" data-size="sm" id="g-step-user-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="g-step-user-menu"><span class="user-email">learner@example.com</span></button>
-            <div class="dropdown-menu" id="g-step-user-menu" role="menu" aria-labelledby="g-step-user-trigger">
-              <div role="group" aria-labelledby="g-step-user-label">
-                <p class="dropdown-label" id="g-step-user-label" role="presentation">learner@example.com</p>
-                <div class="dropdown-separator" role="separator"></div>
-                <a class="dropdown-item" role="menuitem" href="#g-account">Аккаунт</a>
-                <a class="dropdown-item" role="menuitem" href="#g-sign-in">Выйти</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
-          <div class="step-layout">
-            <div class="step-main">
-              <div class="step-header">
-          <nav class="breadcrumb" aria-label="Навигация">
-            <ol>
-              <li><a href="#g-course">ИИ для разработчиков</a></li>
-              <li><a href="#g-module">Введение в разработку с ИИ</a></li>
-              <li><a href="#g-lesson-2">Модель, уровень ризонинга и локальные модели</a></li>
-            </ol>
-          </nav>
-          <h4 class="step-title" id="g-sl-title" tabindex="-1">Теория: Модель, уровень ризонинга и локальные модели</h4>
-          <div class="step-header-nav">
-            <a class="button" href="#g-step-quiz">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-            <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-lessons" data-dialog-open="g-sheet-lessons">Уроки модуля</button>
-          </div>
-          <p class="step-meta">около 25 мин</p>
-          <div class="outcomes">
-            <h5><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="g-sl-outcomes">Чему научитесь</button></h5>
-            <ul id="g-sl-outcomes" hidden><li>Выбирать модель и уровень ризонинга под задачу</li><li>Запускать агента на локальной модели через Ollama</li></ul>
-          </div>
-        </div>
-              <div class="prose">
-            <p>Модель и уровень ризонинга решают, сколько агент думает перед ответом и сколько это стоит. Начните с модели по умолчанию и меняйте её, только когда видите причину.</p>
-            <h5 id="g-sec-local-demo" tabindex="-1">Локальные модели</h5>
-            <p>Ollama запускает модель на вашей машине: ответы медленнее, зато токены бесплатны.</p>
-          </div>
-            </div>
-            <nav class="rail" aria-label="Навигация по модулю" data-region>
-        <div class="rail-body">
-          <a class="button rail-next" href="#g-step-quiz">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-          <div class="rail-section">
-            <h5 class="rail-heading" id="g-sl-rail-lessons">Уроки модуля</h5>
-            <div class="module-line"><p>2 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 33.33%"><span class="progress-indicator"></span></div></div>
-            <ol class="nav-list" role="list">
-          <li><a class="nav-link" href="#g-lesson-1"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>01. Как устроен агент<span class="sr-only-inline">. Пройден</span></span></a></li>
-          <li><a class="nav-link" href="#g-lesson-2"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>02. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
-            <ol class="nav-list" role="list">
-              <li><a class="nav-link" href="#g-step-theory" aria-current="page">Теория</a></li>
-              <li><a class="nav-link" href="#g-step-quiz"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
-              <li><a class="nav-link" href="#g-step-practice">Практика</a></li>
-            </ol>
-          </li>
-          <li><a class="nav-link" href="#g-lesson-3"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика<span class="sr-only-inline">. Не пройден</span></span></a></li>
-          <li><a class="nav-link" href="#g-lesson-4"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст и планирование<span class="sr-only-inline">. Не начат</span></span></a></li>
-        </ol>
-          </div>
-        </div>
-      </nav>
-          </div>
-        </div>
-      </div>
-    </div>
-    <p class="gallery-note">.app[data-shell="step"] (theory, quiz and practice steps): the header, then .step-layout holding main.step-main (a div here: one main per page) and the rail after it. The step column is at most --step-column-max (44rem, about 700px; the theory prose keeps its 70ch measure inside it). From RAIL_BREAKPOINT (80rem) the column and the rail sit side by side, space-12 apart, the pair centred; below it the rail is not rendered and "Далее" and "Уроки модуля" sit in the step header. The page scrolls as a document; the header is not sticky, the rail is. The practice step adds data-width="full" to .step-layout, so its panes take every column the rail leaves. From an 80rem window shown in a 76rem box that scrolls sideways; under it the box takes the column width and shows the narrow form.</p>
-  </div>
-
-  <div class="gallery-section">
-    <h3>Sheet: "Меню" and "Уроки модуля" (from #525)</h3>
-    <div class="row" lang="ru">
-      <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-menu" data-dialog-open="g-sheet-menu">Меню</button>
-      <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="g-sheet-lessons" data-dialog-open="g-sheet-lessons">Уроки модуля</button>
-    </div>
-    <p class="gallery-note">shadcn Sheet (a Radix Dialog), dialog.sheet in the prototype: a modal side panel (75 % of the window, at most 24rem) over the --scrim. "Меню" opens from the left (data-side default), "Уроки модуля" from the right (data-side="right"). Named by its .sheet-title, which repeats its button's text. On open focus goes to the first link; focus is trapped; Esc, "Закрыть" (a ghost icon Button, last in DOM) or a press on the scrim close it and return focus to the button; a press on any link closes it at the press, then the link opens (proto.js). The button carries aria-haspopup="dialog", aria-expanded and aria-controls, as Radix's trigger. The "Меню" Sheet holds the sidebar's list; "Уроки модуля" the rail's module line and lesson list, without "Далее".</p>
-  </div>
-
-  <div class="gallery-section">
     <h3>Composition: page column and "Чему научитесь"</h3>
     <div class="column" lang="ru">
       <div class="outcomes">
@@ -1896,7 +2071,7 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
       </div>
       <p class="muted text-sm">Следующая секция колонки, через space-8.</p>
     </div>
-    <p class="gallery-note">.column: one column inside .page (dashboard, catalog), children space-8 apart, max --column-max. .outcomes: div.outcomes &gt; heading + ul; the heading takes the page's level (h3 in a catalog module, h2 in the lesson header) and is set text-sm; lists indent space-6.</p>
+    <p class="gallery-note">.column: one column inside .page (the frame pages), children space-8 apart, max --column-max. .outcomes: div.outcomes &gt; heading + ul; the heading takes the page's level (h2 in the lesson header) and is set text-sm; lists indent space-6.</p>
   </div>
 
   <div class="gallery-section">
@@ -1938,7 +2113,7 @@ claude</code></pre>
       </article>
       <div class="sources">
         <h4>Источники</h4>
-        <ul>
+        <ul role="list">
           <li><a href="https://platform.claude.com/docs/en/about-claude/models/overview">Anthropic: Models overview (линейка, цены, окно контекста, effort по умолчанию)</a> <span class="muted">проверено 2026-10-27</span></li>
           <li><a href="https://docs.ollama.com/integrations/claude-code">Ollama: Claude Code integration</a> <span class="muted">проверено 2026-10-27</span></li>
         </ul>
@@ -2034,7 +2209,7 @@ claude</code></pre>
   (function () {
     var template = document.getElementById("gallery-content");
     // name: a radio group is one per name in a document, so each column's copy needs its own.
-    var idAttributes = ["aria-controls", "aria-labelledby", "aria-describedby", "for", "data-tooltip", "data-dialog-open", "name"];
+    var idAttributes = ["aria-controls", "aria-labelledby", "aria-describedby", "for", "data-tooltip", "data-dialog-open", "data-narrow-dialog", "data-opens-tab", "data-select-tab", "name"];
     // data-open-in-states names a state, suffixed like a selector so each column's dialog opens alone.
     var selectorAttributes = ["data-copy", "data-focus", "data-focus-fallback", "data-open-in-states"];
     document.querySelectorAll("[data-gallery-col]").forEach(function (column) {

@@ -11,15 +11,26 @@
 <div class="app" data-shell="frame">
   <a class="skip-link" href="#main">К содержимому</a>
 
-  <!-- The header of every page (README "Header rules", frame-and-steps.md A525-8): no nav, no aria-current.
-       "Меню" shows below SIDEBAR_BREAKPOINT only (proto.css). Every page's header links "Академия" to the dashboard's default state. -->
+  <!-- The header of every page (reference-structure.md A764-16): no nav, no current page. Below SIDEBAR_BREAKPOINT
+       "Меню" replaces the links (proto.css). -->
   <header class="topbar" data-region data-step="F30.1">
     <a class="topbar-brand" href="../dashboard/prototype.html">Академия</a>
-    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
-    <div class="topbar-end">
-      <button class="toggle" type="button" data-theme-toggle aria-pressed="false" data-step="F30.5"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
+    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><i data-icon="menu"></i>Меню</button>
+    <div class="topbar-links">
+      <a class="button" data-variant="ghost" data-size="sm" href="../dashboard/prototype.html">Моё обучение</a>
       <div class="dropdown">
-        <button class="button" type="button" data-variant="ghost" data-size="sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-step="F3.1"><span class="user-email">learner@example.com</span></button>
+        <button class="button" type="button" data-variant="ghost" data-size="sm" id="courses-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="courses-menu">Все курсы<i data-icon="chevron-down"></i></button>
+        <div class="dropdown-menu" id="courses-menu" role="menu" data-align="start" aria-labelledby="courses-menu-trigger">
+          <a class="dropdown-item" role="menuitem" href="../catalog/prototype.html">ИИ для разработчиков</a>
+          <a class="dropdown-item" role="menuitem" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a>
+          <div class="dropdown-separator" role="separator"></div>
+          <a class="dropdown-item" role="menuitem" href="../my-courses/prototype.html">Мои курсы</a>
+        </div>
+      </div>
+    </div>
+    <div class="topbar-end">
+      <div class="dropdown">
+        <button class="button" type="button" data-variant="outline" data-size="icon-sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-step="F3.1"><i data-icon="user"></i><span class="sr-only">learner@example.com</span></button>
         <div class="dropdown-menu" id="user-menu" role="menu" aria-labelledby="user-menu-trigger">
           <div role="group" aria-labelledby="user-menu-label">
             <p class="dropdown-label" id="user-menu-label" role="presentation">learner@example.com</p>
@@ -29,6 +40,7 @@
           </div>
         </div>
       </div>
+      <button class="toggle" type="button" data-variant="outline" data-size="icon-sm" data-theme-toggle aria-pressed="false" aria-label="Тёмное оформление" data-step="F30.5"><i data-icon="moon"></i></button>
     </div>
   </header>
 
@@ -40,226 +52,114 @@
   </div>
 
   <div class="frame">
-    <nav class="sidebar" aria-label="Меню" data-region data-step="F30.2">
-      <ul class="nav-list" role="list">
-          <li><a class="nav-link" href="../dashboard/prototype.html" aria-current="page">Главная</a></li>
-          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
-            <ul class="nav-list" role="list">
-              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
-              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
-            </ul></li>
+    <nav class="sidebar" aria-labelledby="sidebar-title" data-region data-step="F30.2">
+      <div class="sidebar-body">
+        <p class="sidebar-title" id="sidebar-title"><i data-icon="graduation-cap"></i>Моё обучение</p>
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html" aria-current="page"><i data-icon="house"></i>Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html"><i data-icon="library"></i>Мои курсы</a></li>
         </ul>
+      </div>
     </nav>
 
     <main class="page" id="main" tabindex="-1" data-region>
-      <div class="column dashboard">
+      <div class="column">
         <h1>Главная</h1>
 
-        <!-- F32.1: the "Следующий урок" Card of the Card course (ia.md A218-2). Its h2 keeps the shipped id
-             next-lesson-heading, the focus target of "Повторить" (error state). The first outcome is data. -->
-        <section class="card" aria-labelledby="next-lesson-heading" data-step="F32.1" data-state="default first-run">
-          <div class="card-header">
-            <h2 class="card-title" id="next-lesson-heading" tabindex="-1">Следующий урок</h2>
-            <p class="card-description">ИИ для разработчиков</p>
-          </div>
-          <div class="next-lesson">
-            <p class="next-lesson-title" data-state="default">Устройство агента: цикл, харнесс, инструменты, MCP</p>
-            <p class="next-lesson-title" data-state="first-run">Модель, уровень ризонинга и локальные модели</p>
-            <p class="muted" data-state="default">Реализует минимальный цикл агента: модель выбирает инструмент, харнесс проверяет разрешение, исполняет инструмент и возвращает результат в контекст; подключает инструменты внешнего процесса по протоколу в стиле MCP.</p>
-            <p class="muted" data-state="first-run">Выбирает модель, уровень ризонинга и облачный или локальный запуск под конкретную задачу и называет ограничение, которое определило выбор: качество, задержка, цена, контекст или приватность.</p>
-            <p class="muted text-sm" data-state="default">около 60 мин</p>
-            <p class="muted text-sm" data-state="first-run">около 40 мин</p>
-          </div>
-          <div class="card-footer">
-            <a class="button" href="../lesson-practice/prototype.html" data-state="default" data-step="F32.3">Продолжить</a>
-            <a class="button" href="../lesson-theory/prototype.html" data-state="first-run">Начать</a>
-          </div>
-        </section>
-
-        <!-- The end Card (A218-2): every counted lesson finished. -->
-        <section class="card" aria-labelledby="next-lesson-heading-end" data-state="all-done">
-          <div class="card-header">
-            <h2 class="card-title" id="next-lesson-heading-end" tabindex="-1">Все уроки, которые проверяет платформа, пройдены</h2>
-            <p class="card-description">ИИ для разработчиков</p>
-          </div>
-          <div class="card-footer"><a class="button" data-variant="outline" href="../catalog/prototype.html">Открыть курс</a></div>
-        </section>
-
-        <!-- The course error (F32 error states): in the place of the Card, the course line and the program. The title
-             is an h2 (the h1 "Главная" is the only heading above it), tabindex="-1", the focus target when the
-             re-read fails again. -->
+        <!-- F32 error: no listed course can be read; the Alert takes the place of the cards and the program. Its h2 is the
+             focus target when the re-read fails again. -->
         <div class="alert" data-variant="destructive" data-state="error">
           <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
           <h2 class="alert-title text-sm" id="course-error-title" tabindex="-1">Не удалось загрузить курс</h2>
           <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" data-goto-state="default" data-focus="#next-lesson-heading">Повторить</button></div>
         </div>
 
-        <!-- F32.2: the course line of the Card course, then the link "Мои курсы" (A525-14, WCAG 2.4.5). -->
-        <div class="course-summary" data-step="F32.2" data-state="default first-run all-done">
-          <div data-state="default"><div class="course-line"><p id="course-line-default">Пройдено уроков: 1 из 37</p><div class="progress" role="progressbar" aria-labelledby="course-line-default" aria-valuemin="0" aria-valuemax="37" aria-valuenow="1" aria-valuetext="1 из 37" style="--progress-value: 2.7%"><span class="progress-indicator"></span></div></div></div>
-          <div data-state="first-run"><div class="course-line"><p id="course-line-first">Пока нет пройденных уроков</p><div class="progress" role="progressbar" aria-labelledby="course-line-first" aria-valuemin="0" aria-valuemax="37" aria-valuenow="0" aria-valuetext="0 из 37" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div></div>
-          <div data-state="all-done"><div class="course-line"><p id="course-line-done">Пройдено уроков: 37 из 37</p><div class="progress" role="progressbar" aria-labelledby="course-line-done" aria-valuemin="0" aria-valuemax="37" aria-valuenow="37" aria-valuetext="37 из 37" style="--progress-value: 100%"><span class="progress-indicator"></span></div></div></div>
-          <a href="../my-courses/prototype.html">Мои курсы</a>
+        <!-- F32.1: Card 1, the lesson, and Card 2, the project, each with its bar (reference-structure.md A764-11). -->
+        <div class="lead-cards" data-step="F32.1" data-state="default first-run all-done no-project dialog">
+          <!-- Card 1: the next lesson of the Card course (A218-2). Its h2 is the focus target of "Повторить". -->
+          <div class="lead" data-state="default dialog">
+            <div class="lead-card">
+              <div class="lead-card-text"><p>Введение в разработку с ИИ</p><h2 id="next-lesson-heading" tabindex="-1"><a href="../lesson-practice/prototype.html" data-step="F32.3">Урок: Устройство агента: цикл, харнесс, инструменты, MCP</a></h2><p class="muted">Реализует минимальный цикл агента: модель выбирает инструмент, харнесс проверяет разрешение, исполняет инструмент и возвращает результат в контекст; подключает инструменты внешнего процесса по протоколу в стиле MCP.</p></div>
+              <i data-icon="chevron-right"></i>
+            </div>
+            <div class="progress" role="progressbar" aria-label="Прогресс курса" aria-valuemin="0" aria-valuemax="37" aria-valuenow="1" aria-valuetext="1 из 37" style="--progress-value: 2.7%"><span class="progress-indicator"></span></div>
+          </div>
+          <div class="lead" data-state="first-run">
+            <div class="lead-card">
+              <div class="lead-card-text"><p>Введение в разработку с ИИ</p><h2 id="next-lesson-heading-first" tabindex="-1"><a href="../lesson-theory/prototype.html">Урок: Модель, уровень ризонинга и локальные модели</a></h2><p class="muted">Выбирает модель, уровень ризонинга и облачный или локальный запуск под конкретную задачу и называет ограничение, которое определило выбор: качество, задержка, цена, контекст или приватность.</p></div>
+              <i data-icon="chevron-right"></i>
+            </div>
+            <div class="progress" role="progressbar" aria-label="Прогресс курса" aria-valuemin="0" aria-valuemax="37" aria-valuenow="0" aria-valuetext="0 из 37" style="--progress-value: 0%"><span class="progress-indicator"></span></div>
+          </div>
+          <!-- no-project: the Card course has no project module, so Card 1 takes the row. -->
+          <div class="lead" data-state="no-project">
+            <div class="lead-card">
+              <div class="lead-card-text"><p>Домен 2: Applications and Integration</p><h2 id="next-lesson-heading-no-project" tabindex="-1"><a href="../lesson-theory/prototype.html">Урок: Механика Messages API: история, thinking, структурированный вывод, кэш, stop_reason, Batches</a></h2><p class="muted">По описанию запроса или кода выбирает механику Messages API, дающую нужное поведение: полная история с неизменённым `content` ответа (включая `thinking` и `tool_use`); структурированный вывод через `output_config.format` или strict-инструмент; определяет, какое изменение запроса сбрасывает кэш промпта; выбирает действие по каждому `stop_reason`; сопоставляет результаты Message Batches по `custom_id` и учитывает, что Batches не допускают и когда сообщают об ошибках.</p></div>
+              <i data-icon="chevron-right"></i>
+            </div>
+            <div class="progress" role="progressbar" aria-label="Прогресс курса" aria-valuemin="0" aria-valuemax="34" aria-valuenow="5" aria-valuetext="5 из 34" style="--progress-value: 14.71%"><span class="progress-indicator"></span></div>
+          </div>
+          <!-- The end Card (A218-2): every counted lesson finished; its link covers it as in the other cards. -->
+          <div class="lead" data-state="all-done">
+            <div class="lead-card">
+              <div class="lead-card-text"><p>ИИ для разработчиков</p><h2 id="next-lesson-heading-end" tabindex="-1">Все уроки, которые проверяет платформа, пройдены</h2><p><a href="../catalog/prototype.html">Открыть курс</a></p></div>
+              <i data-icon="chevron-right"></i>
+            </div>
+            <div class="progress" role="progressbar" aria-label="Прогресс курса" aria-valuemin="0" aria-valuemax="37" aria-valuenow="37" aria-valuetext="37 из 37" style="--progress-value: 100%"><span class="progress-indicator"></span></div>
+          </div>
+          <!-- Card 2: the project of the Card course. -->
+          <div class="lead" data-state="default first-run dialog">
+            <div class="lead-card">
+              <div class="lead-card-text"><p class="muted">Проект</p><h2><a href="../lesson-theory/prototype.html">Итоговый проект: календарь звонков</a></h2><p class="muted">Не начат</p></div>
+              <i data-icon="chevron-right"></i>
+            </div>
+            <div class="progress" role="progressbar" aria-label="Прогресс проекта" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0" aria-valuetext="0 из 8" style="--progress-value: 0%"><span class="progress-indicator"></span></div>
+          </div>
+          <div class="lead" data-state="all-done">
+            <div class="lead-card">
+              <div class="lead-card-text"><p class="muted">Проект</p><h2><a href="../lesson-theory/prototype.html">Итоговый проект: календарь звонков</a></h2><p class="muted">Пройден</p></div>
+              <i data-icon="chevron-right"></i>
+            </div>
+            <div class="progress" role="progressbar" aria-label="Прогресс проекта" aria-valuemin="0" aria-valuemax="8" aria-valuenow="8" aria-valuetext="8 из 8" style="--progress-value: 100%"><span class="progress-indicator"></span></div>
+          </div>
         </div>
 
-        <!-- No visible lesson in the course (F32 empty states): no Card and no program. The Empty names the course and
-             holds its course line's text and the link "Мои курсы", the way to the other courses. -->
-        <div class="empty" data-state="no-lessons">
-          <p class="empty-title">ИИ для разработчиков</p>
-          <p class="empty-description">В курсе пока нет готовых уроков</p>
-          <a href="../my-courses/prototype.html">Мои курсы</a>
-        </div>
-
-        <!-- "Программа обучения": the Card course's modules in course order, each with its module line and its
-             visible lessons as lesson lines; the next lesson carries "Следующий урок". No prerequisite notes here. -->
-        <section class="program" aria-labelledby="program-heading" data-state="default first-run all-done">
-          <h2 id="program-heading">Программа обучения</h2>
-          <section class="program-module" aria-labelledby="program-introduction">
-            <div class="program-module-head">
-              <h3 id="program-introduction">00. Введение в разработку с ИИ</h3>
-              <div class="module-line" data-state="default"><p>1 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 16.67%"><span class="progress-indicator"></span></div></div>
-              <div class="module-line" data-state="first-run"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-              <div class="module-line" data-state="all-done"><p>6 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div></div>
+        <!-- F32.2: every course as a group, its modules with one dot each (A764-12). A module opens its dialog, after main. -->
+        <section class="program" aria-labelledby="program-title" data-step="F32.2" data-state="default first-run all-done no-project dialog">
+          <h2 class="program-title" id="program-title"><button class="program-trigger" type="button" data-collapsible aria-expanded="true" aria-controls="program-body"><i data-icon="file-text"></i><span>Программа обучения</span><i data-icon="chevron-down"></i></button></h2>
+          <div class="program-body" id="program-body">
+            <div class="program-group">
+              <h3 id="program-ai-for-developers">ИИ для разработчиков</h3>
+              <ul class="module-list" role="list" aria-labelledby="program-ai-for-developers">
+                <li><button class="module-row" type="button" id="introduction" aria-haspopup="dialog" data-dialog-open="dialog-introduction"><span class="module-title">Введение в разработку с ИИ<span class="sr-only-inline" data-state="default no-project dialog">, в процессе</span><span class="sr-only-inline" data-state="first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog" data-fill="half" aria-hidden="true"></span><span class="dot" data-state="first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="spec-driven-development" aria-haspopup="dialog" data-dialog-open="dialog-spec-driven-development"><span class="module-title">Spec Driven Development<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="agentic-patterns" aria-haspopup="dialog" data-dialog-open="dialog-agentic-patterns"><span class="module-title">Паттерны агентной разработки<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="subagent-orchestration" aria-haspopup="dialog" data-dialog-open="dialog-subagent-orchestration"><span class="module-title">Оркестрация субагентов и мультиагентные пайплайны<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="final-project" aria-haspopup="dialog" data-dialog-open="dialog-final-project"><i data-icon="square-terminal"></i><span class="sr-only">Проект </span><span class="module-title">Итоговый проект: календарь звонков<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="legacy-code" aria-haspopup="dialog" data-dialog-open="dialog-legacy-code"><span class="module-title">Работа с legacy-кодом<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+              </ul>
             </div>
-            <ul class="item-group" aria-labelledby="program-introduction">
-              <li data-state="default all-done"><a class="item lesson-line" data-step="F32.4" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Модель, уровень ризонинга и локальные модели</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Модель, уровень ризонинга и локальные модели</span></span><span class="item-actions"><span class="badge">Следующий урок</span><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="default"><a class="item lesson-line" href="../lesson-practice/prototype.html"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Устройство агента: цикл, харнесс, инструменты, MCP</span></span><span class="item-actions"><span class="badge">Следующий урок</span><span class="lesson-status">В процессе</span></span></a></li>
-              <li data-state="first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Устройство агента: цикл, харнесс, инструменты, MCP</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Устройство агента: цикл, харнесс, инструменты, MCP</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Ассистенты, тарифы и экономика цена/качество</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Ассистенты, тарифы и экономика цена/качество</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default"><a class="item lesson-line" href="../lesson-practice/prototype.html"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Контекст-инжиниринг. Планирование и исполнение</span></span><span class="item-actions"><span class="lesson-status">В процессе</span></span></a></li>
-              <li data-state="first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Контекст-инжиниринг. Планирование и исполнение</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Контекст-инжиниринг. Планирование и исполнение</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default"><a class="item lesson-line" href="../lesson-practice/prototype.html"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Память агента и AGENTS.md</span></span><span class="item-actions"><span class="lesson-status">В процессе</span></span></a></li>
-              <li data-state="first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Память агента и AGENTS.md</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Память агента и AGENTS.md</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">06. Безопасность и контроль разрешений</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">06. Безопасность и контроль разрешений</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-            </ul>
-          </section>
-          <section class="program-module" aria-labelledby="program-spec-driven-development">
-            <div class="program-module-head">
-              <h3 id="program-spec-driven-development">01. Spec Driven Development</h3>
-              <div class="module-line" data-state="default first-run"><p>0 из 7 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-              <div class="module-line" data-state="all-done"><p>7 из 7 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div></div>
+            <div class="program-group">
+              <h3 id="program-seven-twenty">Claude Certified Developer - Foundations: подготовка к экзамену</h3>
+              <ul class="module-list" role="list" aria-labelledby="program-seven-twenty">
+                <li><button class="module-row" type="button" id="ccd-exam-agents" aria-haspopup="dialog" data-dialog-open="dialog-ccd-exam-agents"><span class="module-title">Формат экзамена и домен 1: Agents and Workflows<span class="sr-only-inline" data-state="default no-project dialog all-done">, пройден</span><span class="sr-only-inline" data-state="first-run">, не начат</span></span><span class="dot" data-state="default no-project dialog all-done" data-fill="full" aria-hidden="true"></span><span class="dot" data-state="first-run" data-fill="empty" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="ccd-applications-integration" aria-haspopup="dialog" data-dialog-open="dialog-ccd-applications-integration"><span class="module-title">Домен 2: Applications and Integration<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="ccd-prompt-context" aria-haspopup="dialog" data-dialog-open="dialog-ccd-prompt-context"><span class="module-title">Домен 6: Prompt and Context Engineering<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="ccd-model-cost" aria-haspopup="dialog" data-dialog-open="dialog-ccd-model-cost"><span class="module-title">Домен 5: Model Selection and Optimization<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="ccd-tools-mcp" aria-haspopup="dialog" data-dialog-open="dialog-ccd-tools-mcp"><span class="module-title">Домен 8: Tools and MCP<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="ccd-eval-debugging" aria-haspopup="dialog" data-dialog-open="dialog-ccd-eval-debugging"><span class="module-title">Домен 4: Eval, Testing, and Debugging<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="ccd-security-safety" aria-haspopup="dialog" data-dialog-open="dialog-ccd-security-safety"><span class="module-title">Домен 7: Security and Safety<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="ccd-claude-code" aria-haspopup="dialog" data-dialog-open="dialog-ccd-claude-code"><span class="module-title">Домен 3: Claude Code<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+                <li><button class="module-row" type="button" id="ccd-mock-exams" aria-haspopup="dialog" data-dialog-open="dialog-ccd-mock-exams"><span class="module-title">Пробные экзамены: все восемь доменов<span class="sr-only-inline" data-state="default no-project dialog first-run">, не начат</span><span class="sr-only-inline" data-state="all-done">, пройден</span></span><span class="dot" data-state="default no-project dialog first-run" data-fill="empty" aria-hidden="true"></span><span class="dot" data-state="all-done" data-fill="full" aria-hidden="true"></span></button></li>
+              </ul>
             </div>
-            <ul class="item-group" aria-labelledby="program-spec-driven-development">
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Проверка результата работы агента</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Проверка результата работы агента</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Скиллы: устройство и жизненный цикл в проекте</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Скиллы: устройство и жизненный цикл в проекте</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Онтология проекта: глоссарий, контексты, события</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Онтология проекта: глоссарий, контексты, события</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. SDD: от фичи к спецификации, ADR и задачам</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. SDD: от фичи к спецификации, ADR и задачам</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Реальный кейс: конвейер скиллов Matt Pocock, реализация через TDD</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Реальный кейс: конвейер скиллов Matt Pocock, реализация через TDD</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">06. Разбор сессии: где агент подменил проверку</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">06. Разбор сессии: где агент подменил проверку</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">07. Автоматический контроль целостности и обновление артефактов</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">07. Автоматический контроль целостности и обновление артефактов</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-            </ul>
-          </section>
-          <section class="program-module" aria-labelledby="program-agentic-patterns">
-            <div class="program-module-head">
-              <h3 id="program-agentic-patterns">02. Паттерны агентной разработки</h3>
-              <div class="module-line" data-state="default first-run"><p>0 из 5 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-              <div class="module-line" data-state="all-done"><p>5 из 5 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div></div>
-            </div>
-            <ul class="item-group" aria-labelledby="program-agentic-patterns">
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Менять код, а не правила</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Менять код, а не правила</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Проверка архитектуры, которая подсказывает агенту исправление</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Проверка архитектуры, которая подсказывает агенту исправление</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Где и почему агент ошибается</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Где и почему агент ошибается</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Закрытый контур</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Закрытый контур</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Антипаттерны</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Антипаттерны</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-            </ul>
-          </section>
-          <section class="program-module" aria-labelledby="program-subagent-orchestration">
-            <div class="program-module-head">
-              <h3 id="program-subagent-orchestration">03. Оркестрация субагентов и мультиагентные пайплайны</h3>
-              <div class="module-line" data-state="default first-run"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-              <div class="module-line" data-state="all-done"><p>6 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div></div>
-            </div>
-            <ul class="item-group" aria-labelledby="program-subagent-orchestration">
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Read-only ревьюер: запрет, который исполняет харнесс</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Read-only ревьюер: запрет, который исполняет харнесс</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Контракт роли и вызов `claude -p` из скрипта</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Контракт роли и вызов `claude -p` из скрипта</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Пайплайн Coder -&gt; Reviewer -&gt; Summarizer: передача по ссылке</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Пайплайн Coder -&gt; Reviewer -&gt; Summarizer: передача по ссылке</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Fan-out ревьюеров и synthesizer</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Fan-out ревьюеров и synthesizer</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Цитаты и перекрёстные проверки на стыках</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Цитаты и перекрёстные проверки на стыках</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">06. Журнал передач: где сломался стык</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">06. Журнал передач: где сломался стык</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-            </ul>
-          </section>
-          <section class="program-module" aria-labelledby="program-final-project">
-            <div class="program-module-head">
-              <h3 id="program-final-project">04. Итоговый проект: календарь звонков</h3>
-              <div class="module-line" data-state="default first-run"><p>0 из 8 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-              <div class="module-line" data-state="all-done"><p>8 из 8 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div></div>
-            </div>
-            <ul class="item-group" aria-labelledby="program-final-project">
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Итоговый проект: от брифа к спецификации, примерам и срезам</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Итоговый проект: от брифа к спецификации, примерам и срезам</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Итоговый проект: API-контракт на TypeSpec</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Итоговый проект: API-контракт на TypeSpec</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Итоговый проект: движок слотов на Go</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Итоговый проект: движок слотов на Go</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Итоговый проект: API чтения на Go</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Итоговый проект: API чтения на Go</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Итоговый проект: бронирования, идемпотентность и параллельные запросы</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Итоговый проект: бронирования, идемпотентность и параллельные запросы</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">06. Итоговый проект: страница бронирования на Nuxt</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">06. Итоговый проект: страница бронирования на Nuxt</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">07. Итоговый проект: тесты API и единая команда make ci</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">07. Итоговый проект: тесты API и единая команда make ci</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">08. Итоговый проект: развёртывание в Docker и изменение требования</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">08. Итоговый проект: развёртывание в Docker и изменение требования</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-            </ul>
-          </section>
-          <section class="program-module" aria-labelledby="program-legacy-code">
-            <div class="program-module-head">
-              <h3 id="program-legacy-code">05. Работа с legacy-кодом</h3>
-              <div class="module-line" data-state="default first-run"><p>0 из 5 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
-              <div class="module-line" data-state="all-done"><p>5 из 5 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div></div>
-            </div>
-            <ul class="item-group" aria-labelledby="program-legacy-code">
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Анализ чужого проекта: проверяем выводы агента по коду</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">01. Анализ чужого проекта: проверяем выводы агента по коду</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Погружение агента: факт там, где он нужен</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">02. Погружение агента: факт там, где он нужен</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Characterization-тесты: зафиксировать то, что код делает</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">03. Characterization-тесты: зафиксировать то, что код делает</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Рефакторинг под сетью тестов</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">04. Рефакторинг под сетью тестов</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-              <li data-state="default first-run"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Агент в процессе команды: гейт и план внедрения</span></span><span class="item-actions"><span class="lesson-status">Не начат</span></span></a></li>
-              <li data-state="all-done"><a class="item lesson-line" href="../lesson-theory/prototype.html"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">05. Агент в процессе команды: гейт и план внедрения</span></span><span class="item-actions"><span class="lesson-status">Пройден</span></span></a></li>
-            </ul>
-          </section>
+          </div>
         </section>
 
-        <!-- F39 (progress.md F39, from the F39 dev issue): the latest mentor remarks of every course, after the program.
-             Only in the states that render the program (default, first-run, all-done); no section in no-lessons and
-             error. Rows: up to 5 (MENTOR_REMARKS_SHOWN), newest attempt first. Each row is one Item link (as F18.3)
-             whose name is its fields joined by ". " (A72-19), the joins visually hidden: lesson title, course name,
-             the attempt's started_at, the outcome word (set "check status", the history panel's mapping, the same
-             aria-hidden icon), then the excerpt last (cut on the server at 160 characters, "..." when cut). Sample:
-             rubric results of lessons 00/04 and 00/05, which read "В процессе" in default's program. Every row opens
-             the lesson prototype's deep-link row 1 state of an attempt with rubric results (prototype limit; the app
-             opens /courses/<c>/lessons/<l>/practice?tab=checks&attempt=<id>). -->
-        <section class="stack" data-gap="2" aria-labelledby="mentor-remarks-heading" id="mentor-remarks" data-step="F39.1" data-state="default first-run all-done">
+        <!-- F39: the latest mentor remarks, unchanged by #764. -->
+        <section class="stack" data-gap="2" aria-labelledby="mentor-remarks-heading" id="mentor-remarks" data-step="F39.1" data-state="default first-run all-done no-project dialog">
           <h2 id="mentor-remarks-heading">Замечания ментора</h2>
-          <ul class="item-group" aria-labelledby="mentor-remarks-heading" data-state="default">
+          <ul class="item-group" aria-labelledby="mentor-remarks-heading" data-state="default no-project dialog">
             <li data-step="F39.2"><a class="item" href="../lesson/prototype.html?tab=checks&amp;attempt=5e1f0c2a-7b3d-4c8e-9a6f-000000000105#state-history-cost-deep-link-4" data-step="F39.3"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="item-content"><span class="item-title">Память агента и AGENTS.md<span class="sr-only-inline">. </span></span><span class="item-description">ИИ для разработчиков<span class="sr-only-inline">. </span></span><span class="item-description"><time datetime="2026-11-05T14:20:00+03:00">5 ноября, 14:20</time><span class="sr-only-inline">. </span></span><span class="item-description">Пройдено<span class="sr-only-inline">. </span></span><span class="item-description">Правила в AGENTS.md теперь проверяемые: у каждого есть команда, и агент сам видит, прошла ли сборка. Раздел про запреты стоит сократить: три правила повторяют...</span></span></a></li>
             <li><a class="item" href="../lesson/prototype.html?tab=checks&amp;attempt=5e1f0c2a-7b3d-4c8e-9a6f-000000000104#state-history-cost-deep-link-4"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><span class="item-content"><span class="item-title">Память агента и AGENTS.md<span class="sr-only-inline">. </span></span><span class="item-description">ИИ для разработчиков<span class="sr-only-inline">. </span></span><span class="item-description"><time datetime="2026-11-04T19:05:00+03:00">4 ноября, 19:05</time><span class="sr-only-inline">. </span></span><span class="item-description">Не пройдено<span class="sr-only-inline">. </span></span><span class="item-description">Команды проверки появились, но make lint и make test описаны словами. Впишите их так, как их набирают в терминале.</span></span></a></li>
             <li><a class="item" href="../lesson/prototype.html?tab=checks&amp;attempt=5e1f0c2a-7b3d-4c8e-9a6f-000000000103#state-history-cost-deep-link-4"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><span class="item-content"><span class="item-title">Память агента и AGENTS.md<span class="sr-only-inline">. </span></span><span class="item-description">ИИ для разработчиков<span class="sr-only-inline">. </span></span><span class="item-description"><time datetime="2026-11-03T18:40:00+03:00">3 ноября, 18:40</time><span class="sr-only-inline">. </span></span><span class="item-description">Не пройдено<span class="sr-only-inline">. </span></span><span class="item-description">В AGENTS.md нет команд проверки: как агент узнает, что сборка прошла?</span></span></a></li>
@@ -278,29 +178,379 @@
   <dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
     <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
     <div class="sheet-body">
-      <nav aria-labelledby="sheet-menu-title">
+      <nav class="stack" data-gap="2" aria-labelledby="sheet-menu-title">
         <ul class="nav-list" role="list">
-          <li><a class="nav-link" href="../dashboard/prototype.html" aria-current="page" data-step="F30.4">Главная</a></li>
-          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
-            <ul class="nav-list" role="list">
-              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
-              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
-            </ul></li>
+          <li><a class="nav-link" href="../dashboard/prototype.html">Моё обучение</a></li>
+        </ul>
+        <p class="nav-label" id="sheet-courses">Все курсы</p>
+        <ul class="nav-list" role="list" aria-labelledby="sheet-courses">
+          <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+          <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+        </ul>
+        <div class="separator" role="separator"></div>
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html" aria-current="page" data-step="F30.4"><i data-icon="house"></i>Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html"><i data-icon="library"></i>Мои курсы</a></li>
         </ul>
       </nav>
     </div>
-    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
   </dialog>
 
-  <div class="proto-chrome" lang="en">
-    <span>Prototype states:</span>
-    <nav data-state-index aria-label="Prototype states" class="row"></nav>
-    <span hidden data-state="default" data-state-label="default: in progress, Продолжить (F32); 5 mentor remarks (F39)"></span>
-    <span hidden data-state="first-run" data-state-label="first run: Начать, nothing passed; no mentor remark (F39 empty)"></span>
-    <span hidden data-state="all-done" data-state-label="all done: the end Card; the mentor remarks read failed (F39 error)"></span>
-    <span hidden data-state="no-lessons" data-state-label="no ready lessons in the course"></span>
-    <span hidden data-state="error" data-state-label="course error: Повторить loads"></span>
-  </div>
+  <!-- One dialog per module (A764-4). The arrow marks the next lesson of the module's course. -->
+  <dialog class="dialog" id="dialog-introduction" aria-labelledby="dialog-introduction-title" data-focus-fallback="#introduction" data-open-in-states="dialog">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-introduction-title">Введение в разработку с ИИ<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html">Модель, уровень ризонинга и локальные модели</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="first-run"><td><span class="lesson-number">1<i data-icon="arrow-right"></i></span></td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. Следующий урок</span></a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Модель, уровень ризонинга и локальные модели</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog"><td><span class="lesson-number">2<i data-icon="arrow-right"></i></span></td><th scope="row"><a data-step="F32.4" href="../lesson-practice/prototype.html" autofocus>Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Следующий урок</span></a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Устройство агента: цикл, харнесс, инструменты, MCP</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Устройство агента: цикл, харнесс, инструменты, MCP</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog"><td>3</td><th scope="row"><a href="../lesson-quiz/prototype.html">Ассистенты, тарифы и экономика цена/качество</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="crossed" aria-hidden="true"></span><span class="sr-only">Практика, не пройдена</span></a></td></tr>
+          <tr data-state="first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Ассистенты, тарифы и экономика цена/качество</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Ассистенты, тарифы и экономика цена/качество</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog"><td>4</td><th scope="row"><a href="../lesson-practice/prototype.html">Контекст-инжиниринг. Планирование и исполнение</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Контекст-инжиниринг. Планирование и исполнение</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Контекст-инжиниринг. Планирование и исполнение</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog"><td>5</td><th scope="row"><a href="../lesson-practice/prototype.html">Память агента и AGENTS.md</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="first-run"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Память агента и AGENTS.md</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Память агента и AGENTS.md</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html">Безопасность и контроль разрешений</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html">Безопасность и контроль разрешений</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-spec-driven-development" aria-labelledby="dialog-spec-driven-development-title" data-focus-fallback="#spec-driven-development">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-spec-driven-development-title">Spec Driven Development<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Проверка результата работы агента</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Проверка результата работы агента</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Скиллы: устройство и жизненный цикл в проекте</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Скиллы: устройство и жизненный цикл в проекте</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Онтология проекта: глоссарий, контексты, события</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Онтология проекта: глоссарий, контексты, события</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">SDD: от фичи к спецификации, ADR и задачам</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">SDD: от фичи к спецификации, ADR и задачам</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Реальный кейс: конвейер скиллов Matt Pocock, реализация через TDD</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Реальный кейс: конвейер скиллов Matt Pocock, реализация через TDD</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html">Разбор сессии: где агент подменил проверку</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html">Разбор сессии: где агент подменил проверку</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>7</td><th scope="row"><a href="../lesson-theory/prototype.html">Автоматический контроль целостности и обновление артефактов</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>7</td><th scope="row"><a href="../lesson-theory/prototype.html">Автоматический контроль целостности и обновление артефактов</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-agentic-patterns" aria-labelledby="dialog-agentic-patterns-title" data-focus-fallback="#agentic-patterns">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-agentic-patterns-title">Паттерны агентной разработки<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Менять код, а не правила</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Менять код, а не правила</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Проверка архитектуры, которая подсказывает агенту исправление</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Проверка архитектуры, которая подсказывает агенту исправление</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Где и почему агент ошибается</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Где и почему агент ошибается</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Закрытый контур</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Закрытый контур</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Антипаттерны</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Антипаттерны</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-subagent-orchestration" aria-labelledby="dialog-subagent-orchestration-title" data-focus-fallback="#subagent-orchestration">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-subagent-orchestration-title">Оркестрация субагентов и мультиагентные пайплайны<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Read-only ревьюер: запрет, который исполняет харнесс</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Read-only ревьюер: запрет, который исполняет харнесс</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Контракт роли и вызов `claude -p` из скрипта</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Контракт роли и вызов `claude -p` из скрипта</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Пайплайн Coder -&gt; Reviewer -&gt; Summarizer: передача по ссылке</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Пайплайн Coder -&gt; Reviewer -&gt; Summarizer: передача по ссылке</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Fan-out ревьюеров и synthesizer</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Fan-out ревьюеров и synthesizer</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Цитаты и перекрёстные проверки на стыках</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Цитаты и перекрёстные проверки на стыках</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html">Журнал передач: где сломался стык</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html">Журнал передач: где сломался стык</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-final-project" aria-labelledby="dialog-final-project-title" data-focus-fallback="#final-project">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-final-project-title">Итоговый проект: календарь звонков<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Итоговый проект: от брифа к спецификации, примерам и срезам</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Итоговый проект: от брифа к спецификации, примерам и срезам</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: API-контракт на TypeSpec</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: API-контракт на TypeSpec</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: движок слотов на Go</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: движок слотов на Go</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: API чтения на Go</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: API чтения на Go</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: бронирования, идемпотентность и параллельные запросы</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: бронирования, идемпотентность и параллельные запросы</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: страница бронирования на Nuxt</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>6</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: страница бронирования на Nuxt</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>7</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: тесты API и единая команда make ci</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>7</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: тесты API и единая команда make ci</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>8</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: развёртывание в Docker и изменение требования</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>8</td><th scope="row"><a href="../lesson-theory/prototype.html">Итоговый проект: развёртывание в Docker и изменение требования</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-legacy-code" aria-labelledby="dialog-legacy-code-title" data-focus-fallback="#legacy-code">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-legacy-code-title">Работа с legacy-кодом<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Анализ чужого проекта: проверяем выводы агента по коду</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Анализ чужого проекта: проверяем выводы агента по коду</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Погружение агента: факт там, где он нужен</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Погружение агента: факт там, где он нужен</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Characterization-тесты: зафиксировать то, что код делает</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Characterization-тесты: зафиксировать то, что код делает</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Рефакторинг под сетью тестов</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Рефакторинг под сетью тестов</a></th><td></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Агент в процессе команды: гейт и план внедрения</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Агент в процессе команды: гейт и план внедрения</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-exam-agents" aria-labelledby="dialog-ccd-exam-agents-title" data-focus-fallback="#ccd-exam-agents">
+    <div class="dialog-header"><i data-icon="check" data-state="default no-project dialog all-done"></i><h2 class="dialog-title" id="dialog-ccd-exam-agents-title">Формат экзамена и домен 1: Agents and Workflows<span class="sr-only-inline" data-state="default no-project dialog all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Формат экзамена CCDV-F и как читать пункт</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="first-run"><td><span class="lesson-number">1<i data-icon="arrow-right"></i></span></td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Формат экзамена CCDV-F и как читать пункт<span class="sr-only-inline">. Следующий урок</span></a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Агентный цикл на stop_reason, гейт перед инструментом, страховочный лимит</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Агентный цикл на stop_reason, гейт перед инструментом, страховочный лимит</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="default no-project dialog all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Workflow или агент, orchestrator и subagents, среда исполнения</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Workflow или агент, orchestrator и subagents, среда исполнения</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Agent SDK: определения агентов, хуки и prerequisite gates</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Agent SDK: определения агентов, хуки и prerequisite gates</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog all-done"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Диагностика агента по трассе: остановка, изоляция, память, контекст; тренировка по домену 1</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="first-run"><td>5</td><th scope="row"><a href="../lesson-theory/prototype.html">Диагностика агента по трассе: остановка, изоляция, память, контекст; тренировка по домену 1</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-applications-integration" aria-labelledby="dialog-ccd-applications-integration-title" data-focus-fallback="#ccd-applications-integration">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-ccd-applications-integration-title">Домен 2: Applications and Integration<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog"><td><span class="lesson-number">1<i data-icon="arrow-right"></i></span></td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Механика Messages API: история, thinking, структурированный вывод, кэш, stop_reason, Batches<span class="sr-only-inline">. Следующий урок</span></a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Механика Messages API: история, thinking, структурированный вывод, кэш, stop_reason, Batches</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Механика Messages API: история, thinking, структурированный вывод, кэш, stop_reason, Batches</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Разбор потока событий: терминальное событие, stop_reason, блоки по index, оборванный поток</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Разбор потока событий: терминальное событие, stop_reason, блоки по index, оборванный поток</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Поверхности, граница приложения и конфигурация по окружениям</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Поверхности, граница приложения и конфигурация по окружениям</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Ошибки API, повторы и приём файлов; тренировка по домену 2</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Ошибки API, повторы и приём файлов; тренировка по домену 2</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-prompt-context" aria-labelledby="dialog-ccd-prompt-context-title" data-focus-fallback="#ccd-prompt-context">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-ccd-prompt-context-title">Домен 6: Prompt and Context Engineering<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Контекст в долгой сессии: субагенты, очистка результатов, compaction, память, новая сессия</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Контекст в долгой сессии: субагенты, очистка результатов, compaction, память, новая сессия</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Правка промпта по регрессионному eval</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Правка промпта по регрессионному eval</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Структурированный вывод и защитный разбор</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Структурированный вывод и защитный разбор</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Ответы с опорой на документы, citations, полный контекст или извлечение; тренировка по домену 6</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Ответы с опорой на документы, citations, полный контекст или извлечение; тренировка по домену 6</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-model-cost" aria-labelledby="dialog-ccd-model-cost-title" data-focus-fallback="#ccd-model-cost">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-ccd-model-cost-title">Домен 5: Model Selection and Optimization<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Токены, контекстное окно, недетерминированность, thinking и effort</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Токены, контекстное окно, недетерминированность, thinking и effort</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Выбор модели по качеству, задержке и цене, переход между релизами</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Выбор модели по качеству, задержке и цене, переход между релизами</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Prompt caching: точки по частоте изменений, диагностика по usage, расчёт</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Prompt caching: точки по частоте изменений, диагностика по usage, расчёт</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Диагностика расходов: главная статья, рычаг под неё, batch и бюджеты токенов</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Диагностика расходов: главная статья, рычаг под неё, batch и бюджеты токенов</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-tools-mcp" aria-labelledby="dialog-ccd-tools-mcp-title" data-focus-fallback="#ccd-tools-mcp">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-ccd-tools-mcp-title">Домен 8: Tools and MCP<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Проектирование инструмента: схема, описание, ответ, ошибки, сторона исполнения, подтверждение</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Проектирование инструмента: схема, описание, ответ, ошибки, сторона исполнения, подтверждение</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Свой MCP-сервер на stdio: кадрирование, discover, tools/list, tools/call, ошибки, версии</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Практика</span></a></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Свой MCP-сервер на stdio: кадрирование, discover, tools/list, tools/call, ошибки, версии</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td><a class="dot-link" href="../lesson-practice/prototype.html"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Практика, пройдена</span></a></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Транспорт и аутентификация MCP, подключение к Claude Code и Messages API</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Транспорт и аутентификация MCP, подключение к Claude Code и Messages API</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Встроенные инструменты, custom tools, Skills или MCP: где живёт возможность</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Встроенные инструменты, custom tools, Skills или MCP: где живёт возможность</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-eval-debugging" aria-labelledby="dialog-ccd-eval-debugging-title" data-focus-fallback="#ccd-eval-debugging">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-ccd-eval-debugging-title">Домен 4: Eval, Testing, and Debugging<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Дизайн eval: критерии успеха, грейдеры, LLM-судья, golden set, pass@k и pass^k</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Дизайн eval: критерии успеха, грейдеры, LLM-судья, golden set, pass@k и pass^k</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Диагностика сбоев: stop_reason, refusal, дрейф формата, under-acting, галлюцинации, потеря контекста</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Диагностика сбоев: stop_reason, refusal, дрейф формата, under-acting, галлюцинации, потеря контекста</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Тренировка по домену 4: обоснованное сравнение, смена модели, нестабильный вывод, смешанные пункты</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Тренировка по домену 4: обоснованное сравнение, смена модели, нестабильный вывод, смешанные пункты</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-security-safety" aria-labelledby="dialog-ccd-security-safety-title" data-focus-fallback="#ccd-security-safety">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-ccd-security-safety-title">Домен 7: Security and Safety<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Prompt injection и jailbreak: модели угрозы и слоистая защита</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Prompt injection и jailbreak: модели угрозы и слоистая защита</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Детерминированные ограничения и минимальные права: правила, хуки, изоляция</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Детерминированные ограничения и минимальные права: правила, хуки, изоляция</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Ключи Claude API: back end, типы и scope ключей, окружения, ротация, утечка, мониторинг</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Ключи Claude API: back end, типы и scope ключей, окружения, ротация, утечка, мониторинг</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Тренировка по домену 7: прокси для учётных данных, изоляция, red-team, смешанные пункты</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Тренировка по домену 7: прокси для учётных данных, изоляция, red-team, смешанные пункты</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-claude-code" aria-labelledby="dialog-ccd-claude-code-title" data-focus-fallback="#ccd-claude-code">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-ccd-claude-code-title">Домен 3: Claude Code<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>CLAUDE.md, правила и settings.json: что загружается и что побеждает</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>CLAUDE.md, правила и settings.json: что загружается и что побеждает</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Режимы разрешений и правила permissions</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Режимы разрешений и правила permissions</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Сессии, headless-режим и CI</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>3</td><th scope="row"><a href="../lesson-theory/prototype.html">Сессии, headless-режим и CI</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Выбор и упаковка расширений; смешанные пункты домена 3</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>4</td><th scope="row"><a href="../lesson-theory/prototype.html">Выбор и упаковка расширений; смешанные пункты домена 3</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="dialog-ccd-mock-exams" aria-labelledby="dialog-ccd-mock-exams-title" data-focus-fallback="#ccd-mock-exams">
+    <div class="dialog-header"><i data-icon="check" data-state="all-done"></i><h2 class="dialog-title" id="dialog-ccd-mock-exams-title">Пробные экзамены: все восемь доменов<span class="sr-only-inline" data-state="all-done">, пройден</span></h2></div>
+    <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
+    <div class="dialog-body">
+      <table class="table lesson-table">
+        <caption><span>Уроки</span></caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Название</th><th scope="col">Квиз</th><th scope="col">Практика</th></tr></thead>
+        <tbody>
+          <tr data-state="default no-project dialog first-run"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Пробный экзамен A: 35 пунктов всех доменов за 60 минут</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>1</td><th scope="row"><a href="../lesson-theory/prototype.html" autofocus>Пробный экзамен A: 35 пунктов всех доменов за 60 минут</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+          <tr data-state="default no-project dialog first-run"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Пробный экзамен B и решение о готовности</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html"><span class="dot" data-fill="empty" aria-hidden="true"></span><span class="sr-only">Квиз</span></a></td><td></td></tr>
+          <tr data-state="all-done"><td>2</td><th scope="row"><a href="../lesson-theory/prototype.html">Пробный экзамен B и решение о готовности</a></th><td><a class="dot-link" href="../lesson-quiz/prototype.html#state-passed"><span class="dot" data-fill="full" aria-hidden="true"></span><span class="sr-only">Квиз, пройден</span></a></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+</div>
+
+<div class="proto-chrome" lang="en" data-proto-chrome>
+  <span>Prototype states:</span>
+  <nav data-state-index aria-label="Prototype states" class="row"></nav>
+  <span hidden data-state="default" data-state-label="default: both cards, two courses (F32); 5 mentor remarks (F39)"></span>
+  <span hidden data-state="first-run" data-state-label="first run: nothing started; no mentor remark"></span>
+  <span hidden data-state="all-done" data-state-label="all done: the end Card and the project; the remarks read failed"></span>
+  <span hidden data-state="no-project" data-state-label="no project in the Card course: Card 1 takes the row"></span>
+  <span hidden data-state="error" data-state-label="error: no listed course can be read; Повторить loads"></span>
+  <span hidden data-state="dialog" data-state-label="the module dialog open"></span>
 </div>
 
 <script src="../../system/proto.js"></script>
