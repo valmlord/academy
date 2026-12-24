@@ -28,6 +28,7 @@ import {
   quizCheckErrorText,
   quizCheckingLabel,
   quizCheckRefusals,
+  quizLeftStatus,
   quizNewAttemptLine,
   quizNextLabel,
   quizPassedResultLine,
@@ -220,6 +221,12 @@ describe("lesson checks tab copy", () => {
       constant: "openQuizLabel",
       text: openQuizLabel,
       row: "Открыть квиз",
+    },
+    {
+      id: "U-copy-p2",
+      constant: "quizLeftStatus",
+      text: quizLeftStatus,
+      row: "Проверки пройдены. Чтобы завершить урок, пройдите квиз",
     },
     {
       id: "U-copy-q6",

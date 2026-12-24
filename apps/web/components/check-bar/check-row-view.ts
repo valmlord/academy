@@ -89,16 +89,12 @@ export function checkRowView(input: CheckRowInput): CheckRowView {
 }
 
 /**
- * The counter, then "Пройти квиз" while an attempt can be made. No closed note: it speaks of the
- * working folder and the environment, which a quiz does not use.
+ * "Пройти квиз" until the quiz is passed. No counter: an ordinary quiz has no limit to count towards.
+ * No closed note: it speaks of the working folder and the environment, which a quiz does not use.
  */
 function quizPanelItems(check: CheckView, hasPassed: boolean): RowPanelItem[] {
-  const counter: RowPanelItem = {
-    kind: "attempt-counter",
-    text: failedAttemptsCounter(check.failedCount, check.attemptLimit),
-  };
-  if (hasPassed || check.isClosed) return [counter];
-  return [counter, { kind: "take-quiz", text: takeQuizLabel }];
+  if (hasPassed || check.isClosed) return [];
+  return [{ kind: "take-quiz", text: takeQuizLabel }];
 }
 
 /**

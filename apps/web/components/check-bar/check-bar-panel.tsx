@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
 import { focusAfterCheckStateRetry } from "@/components/lesson/check-state-error";
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
@@ -23,6 +24,7 @@ import {
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import {
   checkRegionHeading,
+  openQuizLabel,
   openResultsLabel,
   reconnectLabel,
   runChecksLabel,
@@ -54,6 +56,8 @@ export interface CheckBarPanelProps {
   gapMs: number;
   /** `CHECK_STREAM_RECONNECT_ATTEMPTS`, read on the server. */
   reconnectAttempts: number;
+  /** The lesson's quiz step; null when it has none, and then no link to it shows. */
+  quizHref: string | null;
   /**
    * Renders the page again from the server once a status may carry a progress change
    * (`shouldRefreshPage`, #735): the rail, and every later Back to a page visited before, then
@@ -69,6 +73,7 @@ export function CheckBarPanel({
   readId,
   gapMs,
   reconnectAttempts,
+  quizHref,
   refreshPage,
 }: CheckBarPanelProps): ReactElement {
   // The first render's read only: a refresh of the page (such as the lesson text's retry or this
@@ -209,7 +214,7 @@ export function CheckBarPanel({
   // sees the focus and needs no blur event. Stable: a new callback would run the cleanup on every
   // render, moving focus to the run button and back, since React refocuses an element still in
   // the page after a commit (CB27).
-  const keepFocusInBar = useCallback((node: HTMLButtonElement | null) => {
+  const keepFocusInBar = useCallback((node: HTMLElement | null) => {
     if (node === null) return;
     return () => {
       if (document.activeElement === node) runButtonRef.current?.focus();
@@ -244,6 +249,8 @@ export function CheckBarPanel({
   });
   const reason = display.runChecksReason;
   const openCheckResults = layout?.openCheckResults ?? null;
+  // Only once the line's own text shows: the gap may still hold an older text the link would follow.
+  const quizLinkHref = line.summary === "quiz-left" && text === line.text ? quizHref : null;
 
   function runChecks(): void {
     // R1: an aria-disabled button stays focusable and its press does nothing.
@@ -315,8 +322,19 @@ export function CheckBarPanel({
         ) : null}
         {/* aria-live, not only the role: a modal menu or dialog hides every branch of the page but
             [aria-live] ones (ia.md R2). */}
-        <span role="status" aria-live="polite">
-          {text}
+        <span>
+          <span role="status" aria-live="polite">
+            {text}
+          </span>
+          {/* Outside the live region with its full stop, so the line is announced without the link. */}
+          {quizLinkHref === null ? null : (
+            <>
+              {". "}
+              <Link ref={keepFocusInBar} href={quizLinkHref}>
+                {openQuizLabel}
+              </Link>
+            </>
+          )}
         </span>
         {display.isTimerShown && view.runStartedAt !== null ? (
           <RunTimer startedAt={view.runStartedAt.getTime()} />

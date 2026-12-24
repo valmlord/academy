@@ -46,12 +46,12 @@ describe("readFirstCheckState", () => {
 });
 
 describe("CheckBarSlot", () => {
-  it("SL3 passes the page's read and both settings to the bar and reads nothing itself", () => {
+  it("SL3 passes the page's read, the quiz address and both settings to the bar and reads nothing itself", () => {
     vi.stubEnv("CHECK_STATUS_TEXT_GAP_MS", "300");
     vi.stubEnv("CHECK_STREAM_RECONNECT_ATTEMPTS", "7");
     const initial = stateResult(idleState());
 
-    const slot = CheckBarSlot({ courseId: "c1", lessonId: "l1", initial });
+    const slot = CheckBarSlot({ courseId: "c1", lessonId: "l1", initial, quizHref: "/quiz" });
 
     expect(slot).toEqual(
       <CheckBar
@@ -61,6 +61,7 @@ describe("CheckBarSlot", () => {
         readId={expect.any(String)}
         gapMs={300}
         reconnectAttempts={7}
+        quizHref="/quiz"
       />,
     );
     expect(readLessonCheckState).not.toHaveBeenCalled();
@@ -69,8 +70,8 @@ describe("CheckBarSlot", () => {
   it("SL4 gives every render of the page its own read id", () => {
     const initial = stateResult(idleState());
 
-    const first = CheckBarSlot({ courseId: "c1", lessonId: "l1", initial });
-    const second = CheckBarSlot({ courseId: "c1", lessonId: "l1", initial });
+    const first = CheckBarSlot({ courseId: "c1", lessonId: "l1", initial, quizHref: "/quiz" });
+    const second = CheckBarSlot({ courseId: "c1", lessonId: "l1", initial, quizHref: "/quiz" });
 
     expect(first).not.toEqual(second);
   });

@@ -62,6 +62,7 @@ function PracticeSurface({
 }: PracticeSurfaceProps): ReactElement {
   const { tree, found, lesson, steps, checkState } = page;
   const hasChecksTab = checkState !== null;
+  const quizHref = steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null;
   // Read once per request, so the environment's and the history's live texts use one value.
   const statusTextGapMs = readIntegerSetting(
     { CHECK_STATUS_TEXT_GAP_MS: process.env.CHECK_STATUS_TEXT_GAP_MS },
@@ -86,7 +87,7 @@ function PracticeSurface({
               initialHistory={initialHistory}
               initialTab={practiceTabOf(query.tab, hasChecksTab)}
               hasChecksTab={hasChecksTab}
-              quizHref={steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null}
+              quizHref={quizHref}
               task={<LessonText lessonDir={found.node.dir} />}
               statusTextGapMs={statusTextGapMs}
             />
@@ -95,7 +96,12 @@ function PracticeSurface({
       }
       checks={
         checkState === null ? null : (
-          <CheckBarSlot courseId={tree.id} lessonId={lesson.id} initial={checkState} />
+          <CheckBarSlot
+            courseId={tree.id}
+            lessonId={lesson.id}
+            initial={checkState}
+            quizHref={quizHref}
+          />
         )
       }
       environment={

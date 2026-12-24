@@ -576,6 +576,9 @@ export function lessonNotPassedStatus(passed: number, counted: number): string {
   return `Урок завершён: не пройден. ${checksPassedStatus(passed, counted)}`;
 }
 
+// design/pages/lesson-practice/acceptance.md, state `quiz-left`. The link beside it is openQuizLabel.
+export const quizLeftStatus = "Проверки пройдены. Чтобы завершить урок, пройдите квиз";
+
 // design/flows/ia.md, closed set "check bar status line", notes; design/pages/lesson/acceptance.md,
 // Copy "check bar status (notes ...)". The ". " that joins them to a summary is the status line's,
 // not copy.

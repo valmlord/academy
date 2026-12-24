@@ -68,6 +68,7 @@ vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", () => ({
 }));
 
 const PRACTICE_PATH = `/courses/${FIXTURE_COURSE_ID}/lessons/second-lesson/practice`;
+const QUIZ_PATH = `/courses/${FIXTURE_COURSE_ID}/lessons/second-lesson/quiz`;
 const ATTEMPT_ID = "0b5e7c1e-8a3f-4d2b-9c6a-1f2e3d4c5b6a";
 const QUIZ_PASSED_ATTEMPT: AttemptSpec = {
   results: [{ checkId: "quiz-check", kind: "quiz", status: "passed" }],
@@ -146,7 +147,7 @@ describe("the practice step page", () => {
     expect(vi.mocked(EnvironmentRegion).mock.calls[0]?.[0]).toMatchObject({
       gatePath: PRACTICE_PATH,
     });
-    expect(CheckBarSlot).toHaveBeenCalled();
+    expect(vi.mocked(CheckBarSlot).mock.lastCall?.[0].quizHref).toBe(QUIZ_PATH);
     expect(document.querySelectorAll("main")).toHaveLength(1);
     expect(document.querySelector("main")).not.toHaveAttribute("data-region");
   });

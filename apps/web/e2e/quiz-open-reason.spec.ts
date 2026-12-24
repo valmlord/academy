@@ -9,8 +9,14 @@ import {
 } from "@academy/db";
 import { expect, type Page, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { toEnvironmentLabel } from "../lib/copy";
+import {
+  environmentStartingReason,
+  openQuizLabel,
+  quizLeftStatus,
+  toEnvironmentLabel,
+} from "../lib/copy";
 import { findLesson } from "../lib/course/view";
+import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { checkRegion, runButton, statusLine } from "./check-run-page";
 import { repoCourse } from "./course";
@@ -21,14 +27,17 @@ import {
   waitForHydration,
   withDatabase,
 } from "./fixtures";
+import { storePassedRun } from "./stored-run";
 import { pathOf, terminalLessons } from "./terminal-page";
 import { storeTheme } from "./theme";
 
 // The quiz-open reason of the run button (design/pages/lesson/acceptance.md AC21, the #134 paragraph): nothing is left
 // to run, the run check is closed and the quiz, which never joins a run, is still open. QO1 covers a passed lesson
-// (S12 with the quiz added after completion), QO2 the third case of checks.md "Nothing to run" (in progress). The
-// progress rows are written by SQL through DATABASE_URL, so only on a disposable stack. JavaScript is off in QO1 and
-// QO2: the page shows its server render, where the reason is decided from page load, and starts no workspace.
+// (S12 with the quiz added after completion), QO2 the third case of checks.md "Nothing to run" (in progress). QO3 is
+// the other lesson with only the quiz left: its run check is passed, not closed, so the status line sends the learner
+// to the quiz (design/pages/lesson-practice AC16) and the button has no quiz reason. The progress rows are written by
+// SQL through DATABASE_URL, so only on a disposable stack. JavaScript is off in QO1 to QO3: the page shows its server
+// render, where the reason is decided from page load, and starts no workspace.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -166,6 +175,27 @@ test.describe("server render", () => {
     expect(response?.status(), `status of ${practicePath}`).toBe(200);
     await expect(statusLine(page)).toHaveText(IN_PROGRESS_LINE);
     await expectQuizOpenReason(page);
+  });
+
+  test("QO3: a lesson with every run check passed and the quiz open says so on arrival, with a link to the quiz beside the line", async ({
+    page,
+  }) => {
+    const address = await useOwnBucket(page);
+    const user = await createConfirmedUser(page, address);
+    await storePassedRun(user.email, lesson);
+
+    const response = await page.goto(practicePath);
+
+    expect(response?.status(), `status of ${practicePath}`).toBe(200);
+    // The whole text of the live region, so the link is outside it.
+    await expect(statusLine(page)).toHaveText(quizLeftStatus);
+    await expect(
+      checkRegion(page).getByRole("link", { name: openQuizLabel, exact: true }),
+    ).toHaveAttribute("href", lessonStepPath(lesson.view.courseId, lesson.view.id, "quiz"));
+    // Without JavaScript the environment never reports, so the button has its environment reason and not
+    // the quiz one; that a running environment enables it is CB60's.
+    await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(runButton(page)).toHaveAccessibleDescription(environmentStartingReason);
   });
 });
 

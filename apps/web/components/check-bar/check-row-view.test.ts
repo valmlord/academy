@@ -565,7 +565,7 @@ describe('checkRowView for a quiz check (#36, quiz.md "Quiz check row in Про�
         icon: "muted",
         word: "Ответы не отправлялись",
         meta: [],
-        panel: [counter("Неудачных попыток: 0 из 3"), TAKE_QUIZ],
+        panel: [TAKE_QUIZ],
       },
     },
     {
@@ -575,7 +575,7 @@ describe('checkRowView for a quiz check (#36, quiz.md "Quiz check row in Про�
         icon: "destructive",
         word: "Не пройдено",
         meta: [LAST_ATTEMPT],
-        panel: [counter("Неудачных попыток: 2 из 3"), TAKE_QUIZ],
+        panel: [TAKE_QUIZ],
       },
     },
     {
@@ -585,7 +585,7 @@ describe('checkRowView for a quiz check (#36, quiz.md "Quiz check row in Про�
         icon: "closed",
         word: "Закрыта: не пройдено",
         meta: [],
-        panel: [counter("Неудачных попыток: 3 из 3")],
+        panel: [],
       },
     },
     {
@@ -595,7 +595,7 @@ describe('checkRowView for a quiz check (#36, quiz.md "Quiz check row in Про�
         icon: "success",
         word: "Пройдено",
         meta: [],
-        panel: [counter("Неудачных попыток: 1 из 3")],
+        panel: [],
       },
     },
   ])("says what a quiz row says when $why", ({ check, expected }) => {

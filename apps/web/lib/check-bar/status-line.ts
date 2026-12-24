@@ -16,6 +16,7 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   lessonPassedStatus,
+  quizLeftStatus,
   quizOpenChecksFinishedReason,
   runnerErrorChecksNote,
   signInAgainFirstReason,
@@ -47,6 +48,8 @@ export type LineSummary =
   | "lesson-passed" // 5, either form
   | "lesson-not-passed" // 6
   | "checks-count" // 7
+  // In place of 7 once only the quiz is left (design/pages/lesson-practice, "quiz-left").
+  | "quiz-left"
   | "environment-maintenance"; // 8
 
 export interface StatusLine {
@@ -98,12 +101,13 @@ const RUN_SHOWN_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhase>([
   "reconnecting",
   "ending",
 ]);
-// The summaries after which the open-results button is offered: the end texts 4-7 and summary 8.
+// The summaries after which the open-results button is offered: the end texts 4-7, quiz-left and summary 8.
 const RESULTS_SUMMARIES: ReadonlySet<LineSummary> = new Set<LineSummary>([
   "runner-error",
   "lesson-passed",
   "lesson-not-passed",
   "checks-count",
+  "quiz-left",
   "environment-maintenance",
 ]);
 
@@ -130,11 +134,27 @@ function isQuizLeftOpen(state: CheckStateView): boolean {
   );
 }
 
+/**
+ * Every run check is green and only the quiz keeps the lesson from being passed. Not `isQuizLeftOpen`:
+ * that one is asked where nothing is left to run, and a passed command check stays in the next run.
+ * Neither holds the other's line back, because a closed run check is not a green one.
+ */
+export function isQuizLeft(state: CheckStateView): boolean {
+  if (state.outcome !== "in-progress") return false;
+  const counted = state.checks.filter((check) => check.isCounted);
+  const runChecks = counted.filter((check) => check.kind !== "quiz");
+  return (
+    runChecks.length > 0 &&
+    runChecks.every((check) => check.hasPassed) &&
+    counted.some((check) => check.kind === "quiz" && !check.hasPassed && !check.isClosed)
+  );
+}
+
 function nothingToRunReason(state: CheckStateView): string {
   return isQuizLeftOpen(state) ? quizOpenChecksFinishedReason : checksFinishedReason;
 }
 
-/** The notes of summary 7 and of summary 5's second form, in checks.md's order. */
+/** The notes of summary 7, of quiz-left and of summary 5's second form, in checks.md's order. */
 function countNotes(state: CheckStateView): string[] {
   const notes: string[] = [];
   if (state.closedCount > 0) notes.push(closedChecksNote(state.closedCount));
@@ -149,7 +169,7 @@ function withNotes(summary: string, state: CheckStateView): string {
   return [summary, ...countNotes(state)].join(". ");
 }
 
-/** Summaries 5-7, from the lesson status the server reports. */
+/** Summaries 5-7 and quiz-left, from the lesson status the server reports. */
 function outcomeLine(state: CheckStateView): StatusLine {
   const { passedCount, countedCount } = state;
   if (state.outcome === "passed") {
@@ -162,6 +182,9 @@ function outcomeLine(state: CheckStateView): StatusLine {
   if (state.outcome === "not-passed") {
     return { summary: "lesson-not-passed", text: lessonNotPassedStatus(passedCount, countedCount) };
   }
+  if (isQuizLeft(state)) {
+    return { summary: "quiz-left", text: withNotes(quizLeftStatus, state) };
+  }
   return {
     summary: "checks-count",
     text: withNotes(checksPassedStatus(passedCount, countedCount), state),
@@ -169,7 +192,7 @@ function outcomeLine(state: CheckStateView): StatusLine {
 }
 
 /**
- * The end text of the latest finished run the read reports (summaries 4-7). A finished run always
+ * The end text of the latest finished run the read reports (summaries 4-7 and quiz-left). A finished run always
  * included a check (`composeRun` never plans an empty run), so equal counts mean every
  * check errored.
  */
@@ -182,7 +205,7 @@ export function endLine(state: CheckStateView): StatusLine {
 }
 
 /**
- * The line the page is rendered with (B1, B2, B3, B28): the nothing-to-run text, else empty. A run
+ * The line the page is rendered with (B1, B2, B3, B28): the nothing-to-run text or quiz-left, else empty. A run
  * going on load is announced when the machine follows it, so the line starts empty then.
  */
 export function initialStatusLine(initial: CheckStateResult): StatusLine {
@@ -190,8 +213,13 @@ export function initialStatusLine(initial: CheckStateResult): StatusLine {
 }
 
 function loadLine(state: CheckStateView): StatusLine {
-  if (state.runningAttemptId !== null || !isNothingToRun(state)) return EMPTY_LINE;
+  if (state.runningAttemptId !== null || !hasLineWithoutRun(state)) return EMPTY_LINE;
   return outcomeLine(state);
+}
+
+/** Whether the line says something although no run of this page has just ended. */
+function hasLineWithoutRun(state: CheckStateView): boolean {
+  return isNothingToRun(state) || isQuizLeft(state);
 }
 
 /**
@@ -237,7 +265,7 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
 
 /**
  * Whether a status may carry a progress change that the rail, the dashboard or a catalog shows,
- * so the page is rendered again from the server (#735, NV3): an end with summary 5, 6 or 7, and a
+ * so the page is rendered again from the server (#735, NV3): an end with summary 5, 6, 7 or quiz-left, and a
  * restored page's newer end. Summary 4 counts nothing (no check of the run is countable), and a
  * run that every check errored is the likeliest case of a failing infrastructure, where a page
  * render would fail too and replace a working bar. A running run, a refusal and a failed start,
@@ -263,7 +291,7 @@ export function shouldRefreshPage(status: CheckBarStatus): boolean {
 
 /**
  * B29 after B28: the first read that succeeds sets summary 6, 5 or 7 (7 in the third case of
- * checks.md "Nothing to run") when it shows nothing to run and nothing else decides the line: a
+ * checks.md "Nothing to run") when it shows nothing to run, or quiz-left, and nothing else decides the line: a
  * visibility, restore or retry read that finds no run going, published from idle to idle. On every
  * other path of a first read the line is already decided:
  * - the refusal read (from starting) and the end read (from ending) report a status;
@@ -280,7 +308,7 @@ export function shouldRefreshPage(status: CheckBarStatus): boolean {
 export function firstReadLine(previous: CheckBarView, next: CheckBarView): StatusLine | null {
   if (previous.state !== null || next.state === null) return null;
   if (previous.phase !== "idle" || next.phase !== "idle") return null;
-  return isNothingToRun(next.state) ? outcomeLine(next.state) : null;
+  return hasLineWithoutRun(next.state) ? outcomeLine(next.state) : null;
 }
 
 /**
