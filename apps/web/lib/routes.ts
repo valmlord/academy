@@ -47,6 +47,11 @@ export function lessonPathCourseId(pathname: string | null): string | undefined 
   return LESSON_PATH.exec(pathname)?.[1];
 }
 
+/** Whether the pathname is the course page of `courseId` or one of its lesson pages. */
+export function isCoursePath(pathname: string | null, courseId: string): boolean {
+  return pathname === catalogPath(courseId) || lessonPathCourseId(pathname) === courseId;
+}
+
 export interface LessonPathParts {
   /** `/courses/<c>/lessons/<l>`, the same for the bare URL and each of its steps. */
   lessonPathname: string;

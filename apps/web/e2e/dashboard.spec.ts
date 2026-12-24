@@ -9,11 +9,13 @@ import {
   test,
 } from "@playwright/test";
 import {
+  allCoursesLabel,
   brandName,
   darkSchemeLabel,
   durationLabel,
   emailLabel,
   homeTitle,
+  learningTitle,
   moduleNavigationLabel,
   moduleProgressLabel,
   moduleUncountedLessonsNote,
@@ -217,6 +219,8 @@ test("D2 Tab order runs through the top bar, the sidebar, the start button, Мо
   const expected = [
     skipLinkLabel,
     brandName,
+    learningTitle,
+    allCoursesLabel,
     credentials().email,
     darkSchemeLabel,
     homeTitle,

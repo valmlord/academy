@@ -18,6 +18,10 @@ export const skipLinkLabel = "К содержимому";
 // toggle, the sidebar item of the my-courses page (also its <title> and h1, F31) and the Sheet's close button
 // (design/system/README.md inventory row Sheet).
 export const menuLabel = "Меню";
+// design/flows/reference-structure.md A764-16: the header's link to the dashboard, which also names the sidebar, and
+// the header's courses menu, which also labels the courses in the Sheet.
+export const learningTitle = "Моё обучение";
+export const allCoursesLabel = "Все курсы";
 export const darkSchemeLabel = "Тёмное оформление";
 export const myCoursesTitle = "Мои курсы";
 export const closeLabel = "Закрыть";

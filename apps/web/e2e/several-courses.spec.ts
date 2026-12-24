@@ -3,6 +3,7 @@ import {
   brandName,
   breadcrumbLabel,
   homeTitle,
+  learningTitle,
   moduleNavigationLabel,
   myCoursesTitle,
   nextLessonHeading,
@@ -92,10 +93,10 @@ function crumbs(page: Page): Locator {
   return page.getByRole("navigation", { name: breadcrumbLabel, exact: true });
 }
 
-// A525-8: the header links the brand only and marks nothing current; the homeTitle link is the sidebar's, current on /.
+// A764-16: the header links the brand and the dashboard and marks nothing current; the homeTitle link is the sidebar's, current on /.
 async function expectBannerLinks(page: Page, isHomeCurrent: boolean): Promise<void> {
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName]);
+  await expect(banner.getByRole("link")).toHaveText([brandName, learningTitle]);
   await expect(banner.locator("[aria-current]")).toHaveCount(0);
   const home = sidebarLink(page, homeTitle);
   if (isHomeCurrent) await expect(home).toHaveAttribute("aria-current", "page");

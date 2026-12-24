@@ -6,6 +6,7 @@ import {
   courseErrorTitle,
   darkSchemeLabel,
   homeTitle,
+  learningTitle,
   myCoursesTitle,
   notFoundTitle,
   openCourseLabel,
@@ -132,9 +133,9 @@ test("L1 a lesson whose course cannot be read shows only the course error, statu
   expect((await main.innerText()).replace(/\s/g, "")).toBe(
     `${courseErrorTitle}${retryLabel}`.replace(/\s/g, ""),
   );
-  // AC19 as A525-8 has it: the header links the brand only and marks no page as current.
+  // AC19 as A764-16 has it: the header links the brand and the dashboard and marks no page as current.
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName]);
+  await expect(banner.getByRole("link")).toHaveText([brandName, learningTitle]);
   await expect(banner.locator("[aria-current]")).toHaveCount(0);
 });
 
@@ -227,7 +228,7 @@ test("U1 an unmatched path while the course id is unknown answers 404 without К
   expect(response?.status(), "status of the not-found response").toBe(404);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: notFoundTitle })).toBeVisible();
-  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName]);
+  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName, learningTitle]);
   await expect(main.getByRole("link", { name: openCourseLabel })).toHaveCount(0);
   // AC4 and AC6: the not-found page is a frame page, so F6 stops at the sidebar between the header and main; with
   // nothing focusable in main, the third F6 focuses main itself.

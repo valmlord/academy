@@ -1,7 +1,15 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppLayout from "@/app/(app)/layout";
-import { brandName, darkSchemeLabel, homeTitle, menuLabel, myCoursesTitle } from "@/lib/copy";
+import {
+  allCoursesLabel,
+  brandName,
+  darkSchemeLabel,
+  homeTitle,
+  learningTitle,
+  menuLabel,
+  myCoursesTitle,
+} from "@/lib/copy";
 import type { CourseList } from "@/lib/course/courses";
 import type { SessionData } from "@/lib/session-reader";
 import { type CourseFixture, createCourseFixture } from "@/test/course-fixture";
@@ -54,7 +62,7 @@ async function fixtureList(): Promise<Extract<CourseList, { kind: "courses" }>> 
 }
 
 describe("the header of the (app) layout", () => {
-  it("holds the brand link, the menu button, the user menu and the theme toggle in this order, with no nav and no current place", async () => {
+  it("holds the brand and dashboard links, then the menu button, the courses menu, the user menu and the theme toggle in this order, with no nav and no current place", async () => {
     await renderLayout();
 
     const banner = screen.getByRole("banner");
@@ -62,9 +70,10 @@ describe("the header of the (app) layout", () => {
       within(banner)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual([brandName]);
+    ).toEqual([brandName, learningTitle]);
     expect(within(banner).getAllByRole("button")).toEqual([
       within(banner).getByRole("button", { name: menuLabel }),
+      within(banner).getByRole("button", { name: allCoursesLabel }),
       within(banner).getByRole("button", { name: SESSION.user.email }),
       within(banner).getByRole("button", { name: darkSchemeLabel }),
     ]);

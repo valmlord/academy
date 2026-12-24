@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type CDPSession, expect, type Locator, type Page, test } from "@playwright/test";
-import { brandName, homeTitle, myCoursesTitle } from "../lib/copy";
+import { brandName, homeTitle, learningTitle, myCoursesTitle } from "../lib/copy";
 import { catalogPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { repoCourse, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -14,7 +14,7 @@ import {
   watchRequests,
 } from "./request-watch";
 
-// #646 (ia.md FU30 "Decided by #495"): the three links to / send no request for / at all, neither after the
+// #646 (ia.md FU30 "Decided by #495"): the links to / send no request for / at all, neither after the
 // document load (for the Sheet's link, the load and the Sheet's opening) nor on a hover or a touch. The router cache is
 // made stale before the action, because on a fresh cache the links that prefetch sent nothing on a hover or a touch
 // either (#449), so only a stale one lets the action's own window go red. The myCoursesTitle link of the same place
@@ -52,7 +52,7 @@ interface HomeLinks {
 }
 
 interface HomeLinkCase {
-  id: "header" | "sidebar" | "sheet";
+  id: "header" | "header-learning" | "sidebar" | "sheet";
   what: string;
   /** Loads the page and returns both links. */
   open(page: Page): Promise<HomeLinks>;
@@ -70,6 +70,17 @@ const CASES: HomeLinkCase[] = [
       await openCatalog(page);
       return {
         home: page.getByRole("banner").getByRole("link", { name: brandName, exact: true }),
+        control: sidebarLink(page, myCoursesTitle),
+      };
+    },
+  },
+  {
+    id: "header-learning",
+    what: "the header's learningTitle link",
+    open: async (page) => {
+      await openCatalog(page);
+      return {
+        home: page.getByRole("banner").getByRole("link", { name: learningTitle, exact: true }),
         control: sidebarLink(page, myCoursesTitle),
       };
     },

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { brandName, closeLabel, homeTitle, myCoursesTitle } from "../lib/copy";
+import { brandName, closeLabel, homeTitle, learningTitle, myCoursesTitle } from "../lib/copy";
 import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
 import { repoCourse, repoCourses, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -43,7 +43,7 @@ async function isFocusIn(page: Page, selector: string): Promise<boolean> {
   return page.evaluate((inside) => document.activeElement?.closest(inside) !== null, selector);
 }
 
-test("F1 a frame page at 1280: the header links the brand only, the sidebar lists every place, F6 stops at it (FR1, FR3, AC9, AC10)", async ({
+test("F1 a frame page at 1280: the header links the brand and the dashboard, the sidebar lists every place, F6 stops at it (FR1, FR3, AC9, AC10)", async ({
   page,
 }) => {
   await page.setViewportSize(WIDE);
@@ -52,7 +52,7 @@ test("F1 a frame page at 1280: the header links the brand only, the sidebar list
   for (const { path, current } of await framePages()) {
     await page.goto(path);
     const banner = page.getByRole("banner");
-    await expect(banner.getByRole("link"), path).toHaveText([brandName]);
+    await expect(banner.getByRole("link"), path).toHaveText([brandName, learningTitle]);
     await expect(banner.locator("[aria-current]"), path).toHaveCount(0);
     await expect(banner.getByRole("navigation"), path).toHaveCount(0);
     await expect(menuButton(page), path).toBeHidden();
