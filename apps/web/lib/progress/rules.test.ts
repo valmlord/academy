@@ -316,6 +316,7 @@ describe("quiz checks, counted and never in a run (#36)", () => {
   const command = commandCheck(ROUTING);
   const quiz = quizCheck("quiz", { limit: 3 });
   const quizFailed = { checkId: "quiz", kind: "quiz", status: "failed" } as const;
+  const examFailed = { ...quizFailed, quizQuestionCount: 13 } as const;
 
   it("R1 leaves an open quiz out of the run and counts it", () => {
     const evaluation = evaluate([command, quiz], []);
@@ -353,10 +354,49 @@ describe("quiz checks, counted and never in a run (#36)", () => {
   it("derives not passed when the quiz closes and the passed command is the only other check (D2)", () => {
     const evaluation = evaluate(
       [command, quiz],
-      [{ results: [passed] }, ...repeated(3, quizFailed)],
+      [{ results: [passed] }, ...repeated(3, examFailed)],
     );
 
     expect(evaluation.derivedOutcome).toBe("not-passed");
+  });
+
+  it.each([
+    ["at most 12 questions", 12],
+    ["no readable question count", null],
+  ])("keeps a quiz of %s open after three failures and a closure row", (_label, count) => {
+    const evaluation = evaluate(
+      [command, quiz],
+      [{ results: [passed] }, ...repeated(3, { ...quizFailed, quizQuestionCount: count })],
+      { closures: [{ checkId: "quiz", checkKind: "quiz" }] },
+    );
+
+    expect(checkOf(evaluation, "quiz")).toMatchObject({
+      failedCount: 3,
+      attemptLimit: null,
+      isClosed: false,
+      needsClosure: false,
+    });
+    expect(evaluation.derivedOutcome).toBe("in-progress");
+  });
+
+  it("closes a quiz of 13 questions after three failures", () => {
+    const evaluation = evaluate([command, quiz], repeated(3, examFailed));
+
+    expect(checkOf(evaluation, "quiz")).toMatchObject({
+      attemptLimit: 3,
+      isClosed: true,
+      needsClosure: true,
+    });
+  });
+
+  it("takes the mode from the newest failure when the quiz shrank from an exam", () => {
+    const evaluation = evaluate(
+      [command, quiz],
+      [...repeated(2, examFailed), { results: [{ ...quizFailed, quizQuestionCount: 6 }] }],
+      { closures: [{ checkId: "quiz", checkKind: "quiz" }] },
+    );
+
+    expect(checkOf(evaluation, "quiz")).toMatchObject({ failedCount: 3, isClosed: false });
   });
 });
 

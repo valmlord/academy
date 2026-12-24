@@ -81,6 +81,7 @@ function runningFacts(lesson: Lesson): LessonFacts {
       rawError: null,
       costUsd: null,
       finishedAt: earlierEnd,
+      quizQuestionCount: null,
     }),
   );
   const current: ResultFact[] =
@@ -98,6 +99,7 @@ function runningFacts(lesson: Lesson): LessonFacts {
             message: "expected 3 lines, got 2",
             rawError: null,
             costUsd: "0.010000",
+            quizQuestionCount: null,
             finishedAt: new Date(startedAt.getTime() + 1_000),
           },
         ];

@@ -40,11 +40,28 @@ afterEach(async () => {
 
 const USER = "user_q";
 const QUIZ_CHECK_ID = "quiz";
-// passScore 0.8 of two questions needs both right (requiredCorrect 2).
-const QUIZ: QuizFile = quizOf([{ correct: ["a"] }, { correct: ["b"] }]);
-const RIGHT = { q1: ["a"], q2: ["b"] };
-const HALF = { q1: ["a"], q2: ["a"] };
-const WRONG = { q1: ["c"], q2: ["c"] };
+// An exam (more than 12 questions), the only quiz that closes. passScore 0.8 of 14 needs 12 right.
+const QUESTION_COUNT = 14;
+const HALF_COUNT = 7;
+const QUIZ: QuizFile = quizOf(
+  Array.from({ length: QUESTION_COUNT }, (_, index) => ({
+    correct: [index % 2 === 0 ? "a" : "b"],
+  })),
+);
+
+/** The key's answers for the first `rightCount` questions; option c, never correct, for the rest. */
+function answersWith(rightCount: number): Record<string, string[]> {
+  return Object.fromEntries(
+    QUIZ.questions.map((question, index) => [
+      question.id,
+      index < rightCount ? question.correct : ["c"],
+    ]),
+  );
+}
+
+const RIGHT = answersWith(QUESTION_COUNT);
+const HALF = answersWith(HALF_COUNT);
+const WRONG = answersWith(0);
 
 const MIXED: Lesson = readyLesson("mixed", [
   commandCheck("a"),
@@ -162,9 +179,9 @@ describe("I-q quiz send", () => {
         state: "open",
         attemptNumber: 2,
         attemptLimit: 3,
-        requiredCorrect: 2,
+        requiredCorrect: 12,
         lastAnswers: HALF,
-        lastCorrectCount: 1,
+        lastCorrectCount: HALF_COUNT,
         review: null,
       }),
     });
@@ -182,7 +199,12 @@ describe("I-q quiz send", () => {
         check_kind: "quiz",
         status: "failed",
         score: 0.5,
-        details: { attemptNumber: 1, answers: HALF, correctCount: 1, questionCount: 2 },
+        details: {
+          attemptNumber: 1,
+          answers: HALF,
+          correctCount: HALF_COUNT,
+          questionCount: QUESTION_COUNT,
+        },
         message: null,
         cost_usd: null,
         duration_ms: null,
@@ -204,10 +226,14 @@ describe("I-q quiz send", () => {
     const view = viewOf(result);
     expect(result.kind).toBe("answered");
     expect(view.state).toBe("passed");
-    expect(view.review).toEqual([
-      { questionId: "q1", correct: ["a"], explanation: "Explanation 1" },
-      { questionId: "q2", correct: ["b"], explanation: "Explanation 2" },
-    ]);
+    expect(view.review).toEqual(
+      QUIZ.questions.map(({ id, correct, explanation }) => ({
+        questionId: id,
+        correct,
+        explanation,
+      })),
+    );
+    expect(view.review).toHaveLength(QUESTION_COUNT);
     const quizResults = (await db.rows(QUIZ_RESULTS)).filter((row) => row.check_kind === "quiz");
     expect(quizResults.map((row) => [row.status, row.score])).toEqual([
       ["failed", 0.5],
@@ -271,7 +297,10 @@ describe("I-q quiz send", () => {
     const first = await h.send("mixed", { attemptNumber: 1, answers: HALF });
     const before = await rowCounts(db);
 
-    const again = await h.send("mixed", { attemptNumber: 1, answers: { q2: ["a"], q1: ["a"] } });
+    const again = await h.send("mixed", {
+      attemptNumber: 1,
+      answers: Object.fromEntries(Object.entries(HALF).reverse()),
+    });
 
     expect(again).toEqual(first);
     expect(await rowCounts(db)).toEqual(before);
@@ -291,7 +320,7 @@ describe("I-q quiz send", () => {
       state: "open",
       attemptNumber: 2,
       lastAnswers: HALF,
-      lastCorrectCount: 1,
+      lastCorrectCount: HALF_COUNT,
     });
     expect(await rowCounts(db)).toEqual(before);
   });
@@ -316,7 +345,7 @@ describe("I-q quiz send", () => {
     ["attempt number 0", { attemptNumber: 0, answers: RIGHT }],
     ["an attempt number past the cap", { attemptNumber: 4, answers: RIGHT }],
     ["a fractional attempt number", { attemptNumber: 1.5, answers: RIGHT }],
-    ["an option id that is no slug", { attemptNumber: 1, answers: { q1: ["A B"], q2: ["b"] } }],
+    ["an option id that is no slug", { attemptNumber: 1, answers: { ...RIGHT, q1: ["A B"] } }],
     ["answers as an array", { attemptNumber: 1, answers: [["a"], ["b"]] }],
   ])("I-q9 answers invalid for a malformed body (%s) and writes nothing", async (_label, body) => {
     const db = await fresh();
@@ -336,11 +365,14 @@ describe("I-q quiz send", () => {
   });
 
   it.each<[string, Record<string, string[]>]>([
-    ["an unknown question", { q1: ["a"], q2: ["b"], q3: ["a"] }],
-    ["an unknown option", { q1: ["z"], q2: ["b"] }],
-    ["a missing answer", { q1: ["a"] }],
-    ["two options on a single-choice question", { q1: ["a", "b"], q2: ["b"] }],
-    ["an option sent twice", { q1: ["a", "a"], q2: ["b"] }],
+    ["an unknown question", { ...RIGHT, q15: ["a"] }],
+    ["an unknown option", { ...RIGHT, q1: ["z"] }],
+    [
+      "a missing answer",
+      Object.fromEntries(Object.entries(RIGHT).filter(([questionId]) => questionId !== "q14")),
+    ],
+    ["two options on a single-choice question", { ...RIGHT, q1: ["a", "b"] }],
+    ["an option sent twice", { ...RIGHT, q1: ["a", "a"] }],
   ])(
     "I-q10 answers invalid for %s and writes no row, not even the progress row",
     async (_label, answers) => {
@@ -531,7 +563,12 @@ describe("I-q stored quiz records against the rules (design 10.7)", () => {
       checkKind: "quiz",
       status,
       score: status === "passed" ? 1 : 0.5,
-      details: { attemptNumber, answers: HALF, correctCount: 1, questionCount: 2 },
+      details: {
+        attemptNumber,
+        answers: HALF,
+        correctCount: HALF_COUNT,
+        questionCount: QUESTION_COUNT,
+      },
     });
     return id;
   }

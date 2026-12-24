@@ -109,8 +109,9 @@ export function stepCheckState(lesson: Lesson, spec: StateSpec = {}): CheckState
 export const QUIZ_PASSED: AttemptSpec = {
   results: [{ checkId: QUIZ_ID, kind: "quiz", status: "passed" }],
 };
+/** A failed exam: only a quiz with more than 12 questions can close. */
 export const QUIZ_FAILED: AttemptSpec = {
-  results: [{ checkId: QUIZ_ID, kind: "quiz", status: "failed" }],
+  results: [{ checkId: QUIZ_ID, kind: "quiz", status: "failed", quizQuestionCount: 13 }],
 };
 export const QUIZ_CLOSED: ClosureSpec = { checkId: QUIZ_ID, checkKind: "quiz" };
 export const COMMAND_FAILED: AttemptSpec = {
