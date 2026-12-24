@@ -3,7 +3,6 @@ import { expect, type Page, type Route, test, type WebSocketRoute } from "@playw
 import { and, eq } from "drizzle-orm";
 import {
   actionsMenuLabel,
-  breadcrumbLabel,
   environmentStartingStatus,
   openHereLabel,
   openNewSessionLabel,
@@ -336,9 +335,9 @@ test("E-nav: a link opens the next page while an action the old page sent after 
   const navigation: Route[] = [];
   let isPeekReleased = false;
   let isNavigationHoldArmed = false;
-  const courseLink = page
-    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
-    .getByRole("link", { name: lesson.view.courseTitle, exact: true });
+  const moduleLink = page
+    .getByRole("main")
+    .getByRole("link", { name: lesson.view.module.title, exact: true });
 
   try {
     await test.step("step 1: the lesson's environment is running", async () => {
@@ -366,7 +365,7 @@ test("E-nav: a link opens the next page while an action the old page sent after 
       });
     });
 
-    await test.step("step 3: the new document's peek is held and the course link hydrated", async () => {
+    await test.step("step 3: the new document's peek is held and the module link hydrated", async () => {
       await page.goto(path);
       await expect
         .poll(() => beforeRelease.length, {
@@ -377,14 +376,14 @@ test("E-nav: a link opens the next page while an action the old page sent after 
       await expect(environmentStatus(page)).toHaveText(
         startsWithPattern(environmentStartingStatus),
       );
-      await waitForHydration(courseLink, "breadcrumb course link");
+      await waitForHydration(moduleLink, "module title link");
     });
 
-    await test.step("step 4: click the course link", async () => {
+    await test.step("step 4: click the module link", async () => {
       // Armed right before the click, so no earlier request is taken for the navigation's; a hover prefetch falls
       // through.
       isNavigationHoldArmed = true;
-      await courseLink.click();
+      await moduleLink.click();
     });
 
     await test.step("step 5: the navigation's own request is held", async () => {

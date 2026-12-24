@@ -66,7 +66,7 @@ export default async function TheoryPage({ params }: TheoryPageProps): Promise<R
         <PrerequisiteAlert
           courseId={lesson.courseId}
           prerequisites={lesson.prerequisites}
-          className="mt-2"
+          className="mt-4"
         />
       </StepHeader>
       {markdown === null ? (

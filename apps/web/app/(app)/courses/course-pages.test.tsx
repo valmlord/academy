@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import {
-  breadcrumbLabel,
   checksHeading,
   checksTabLabel,
   courseErrorTitle,
@@ -351,40 +350,6 @@ describe("the bare lesson URL", () => {
     const error = await thrownBy(() => LessonPage(lessonProps(FIXTURE_COURSE_ID, lessonId)));
 
     expect(isNotFoundSignal(error)).toBe(true);
-  });
-});
-
-describe("the theory step's breadcrumb", () => {
-  // The "/" must wrap with the crumb it leads (#474), which jsdom cannot lay out; what it can pin is the
-  // structure that makes it so. The li count goes first: on the old markup, with a separator li between the
-  // items, it is the assertion that fails.
-  it('keeps three list items and opens the second and third with a hidden "/" beside the crumb, not inside it', async () => {
-    render(await TheoryPage(theoryProps(FIXTURE_COURSE_ID)));
-
-    const nav = screen.getByRole("navigation", { name: breadcrumbLabel });
-    const crumbs = within(nav);
-    expect(nav.querySelectorAll("li")).toHaveLength(3);
-    expect(nav.querySelectorAll("li[aria-hidden]")).toHaveLength(0);
-    const items = crumbs.getAllByRole("listitem");
-    expect(items).toHaveLength(3);
-    const links = crumbs.getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual([
-      "Fixture course",
-      "Basics",
-      "First lesson",
-    ]);
-    expect(nav.querySelector("[aria-current]")).toBeNull();
-    expect(items[0]?.querySelector('[aria-hidden="true"]')).toBeNull();
-    for (const [index, text] of [
-      [1, "/Basics"],
-      [2, "/First lesson"],
-    ] as const) {
-      const separator = items[index]?.firstElementChild;
-      expect(separator?.getAttribute("aria-hidden")).toBe("true");
-      expect(separator?.textContent).toBe("/");
-      expect(links[index]?.contains(separator ?? null)).toBe(false);
-      expect(items[index]?.textContent).toBe(text);
-    }
   });
 });
 

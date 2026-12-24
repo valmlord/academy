@@ -13,8 +13,8 @@ import { readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import { THEORY_TEXT_ID } from "@/components/lesson/lesson-text";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
-  breadcrumbLabel,
   courseErrorTitle,
+  durationLabel,
   lessonTextErrorTitle,
   moduleNavigationLabel,
   progressValueText,
@@ -70,8 +70,6 @@ vi.mock("@/components/check-bar/check-bar-slot", () => ({
 }));
 vi.mock("server-only", () => ({}));
 
-const LESSON_PATH = `/courses/${FIXTURE_COURSE_ID}/lessons/second-lesson`;
-
 let fixture: CourseFixture;
 
 beforeEach(() => {
@@ -123,17 +121,16 @@ describe("the theory step page", () => {
     expect(document.title).toBe(title);
   });
 
-  it("links all three crumbs, the lesson crumb to the bare lesson URL, and marks none as current", async () => {
-    await renderTheory();
+  it("links the module's place on the course page above the h1, with no breadcrumb, duration or outcomes", async () => {
+    await renderTheory("first-lesson");
 
-    const nav = screen.getByRole("navigation", { name: breadcrumbLabel });
-    const links = within(nav).getAllByRole("link");
-    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Fixture course", `/courses/${FIXTURE_COURSE_ID}`],
-      ["Basics", `/courses/${FIXTURE_COURSE_ID}#basics`],
-      ["Second lesson", LESSON_PATH],
-    ]);
-    expect(nav.querySelector("[aria-current]")).toBeNull();
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Basics" })).toHaveAttribute(
+      "href",
+      `/courses/${FIXTURE_COURSE_ID}#basics`,
+    );
+    expect(screen.queryByRole("navigation", { name: "Навигация" })).toBeNull();
+    expect(screen.queryByText(durationLabel(10))).toBeNull();
+    expect(screen.queryByText("Reads the theory.")).toBeNull();
   });
 
   it.each([

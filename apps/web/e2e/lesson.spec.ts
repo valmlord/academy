@@ -4,7 +4,6 @@ import { sectionsOf } from "../components/markdown/headings";
 import {
   actionsMenuLabel,
   brandName,
-  breadcrumbLabel,
   cancelLabel,
   checkRegionHeading,
   checksHeading,
@@ -85,6 +84,11 @@ const lessonWithPrerequisite = lessonWith(
 );
 // The quiz step follows theory and starts no environment for the shared seeded user.
 const lessonWithQuiz = lessonWith((lesson) => hasStep(lesson.steps, "quiz"), "with a quiz");
+
+/** The module's title above the h1 of a step page, the first link of `main` where the rail shows. */
+function moduleTitleLink(page: Page, lesson: RepoLesson): Locator {
+  return page.getByRole("main").getByRole("link", { name: lesson.view.module.title, exact: true });
+}
 
 function theoryPath(lesson: RepoLesson): string {
   return lessonStepPath(lesson.view.courseId, lesson.view.id, "theory");
@@ -273,16 +277,14 @@ test("E-nv3-tab: Back to a practice step after a tab selection shows the tab its
   const checksTab = page
     .getByRole("tablist", { name: lessonTabsLabel })
     .getByRole("tab", { name: checksTabLabel, exact: true });
-  const courseCrumb = page
-    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
-    .locator(`a[href="${catalogPath(practiceLesson.view.courseId)}"]`);
+  const moduleLink = moduleTitleLink(page, practiceLesson);
 
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(checksTab, "hydrated before the checks tab click");
   await checksTab.click();
   await expect(checksTab).toHaveAttribute("aria-selected", "true");
   expect(new URL(page.url()).search).toBe("?tab=checks");
-  await courseCrumb.click();
+  await moduleLink.click();
   await expect(page.getByRole("heading", { level: 1, name: catalog.title })).toBeVisible();
   await setReloadMarker(page);
 
@@ -495,15 +497,15 @@ test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, 
   await expect(
     environmentRegion.getByRole("tablist", { name: environmentTabsLabel }).getByRole("tab"),
   ).toHaveText([terminalTabLabel]);
-  const crumb = page
-    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
-    .getByRole("link", { name: practiceLesson.view.courseTitle, exact: true });
+  const moduleLink = moduleTitleLink(page, practiceLesson);
 
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
   await page.keyboard.press("F6");
-  await expect(crumb).toBeFocused();
-  expect(await focusedRegionName(page), "the region holding the crumb").toBe(lessonRegionHeading);
+  await expect(moduleLink).toBeFocused();
+  expect(await focusedRegionName(page), "the region holding the module link").toBe(
+    lessonRegionHeading,
+  );
   await page.keyboard.press("F6");
   await expect(runChecksButton(page)).toBeFocused();
   await page.keyboard.press("F6");
@@ -560,18 +562,16 @@ function focusedRegionName(page: Page): Promise<string | null | undefined> {
   });
 }
 
-test("the module crumb, the tab trigger and the tab panel draw the global focus ring (E-ring)", async ({
+test("the module link, the tab trigger and the tab panel draw the global focus ring (E-ring)", async ({
   page,
 }) => {
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(page.getByRole("tab", { name: taskTabLabel }), "hydrated before the Tab");
-  const crumbs = page.getByRole("navigation", { name: breadcrumbLabel, exact: true });
-  // The module crumb has the same named hover fade as Item (breadcrumb.tsx), so its ring is read right
-  // after the Tab, before any retrying assertion.
-  await crumbs.getByRole("link", { name: practiceLesson.view.courseTitle, exact: true }).focus();
+  // By Tab, not focus(), so the browser shows the keyboard ring.
+  await page.locator("#main").focus();
 
   await page.keyboard.press("Tab");
-  const crumbRing = await page.evaluate(() => {
+  const linkRing = await page.evaluate(() => {
     const element = document.activeElement;
     if (element === null) return { ring: {}, ringColor: "" };
     const style = getComputedStyle(element);
@@ -589,12 +589,7 @@ test("the module crumb, the tab trigger and the tab panel draw the global focus 
     probe.remove();
     return { ring, ringColor };
   });
-  await expect(crumbs.getByRole("link", { name: practiceLesson.view.module.title })).toBeFocused();
-  // The lesson crumb links the bare URL (A525-16), one more stop before the tabs.
-  await page.keyboard.press("Tab");
-  await expect(
-    crumbs.getByRole("link", { name: practiceLesson.view.title, exact: true }),
-  ).toBeFocused();
+  await expect(moduleTitleLink(page, practiceLesson)).toBeFocused();
 
   await page.keyboard.press("Tab");
   const trigger = page.getByRole("tab", { name: taskTabLabel });
@@ -612,7 +607,7 @@ test("the module crumb, the tab trigger and the tab panel draw the global focus 
     outlineWidth: "2px",
     outlineOffset: "2px",
   };
-  expect(crumbRing.ring, "module crumb").toEqual({ ...ring, outlineColor: crumbRing.ringColor });
+  expect(linkRing.ring, "module link").toEqual({ ...ring, outlineColor: linkRing.ringColor });
   expect(triggerRing, "tab trigger").toEqual(ring);
   expect(panelRing, "tab panel").toEqual(ring);
 });

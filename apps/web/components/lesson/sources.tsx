@@ -9,7 +9,7 @@ import type { SourceView } from "@/lib/course/view";
 export function Sources({ sources }: { sources: SourceView[] }): ReactElement | null {
   if (sources.length === 0) return null;
   return (
-    <div className="mt-12 max-w-[70ch] border-t border-border pt-8">
+    <div className="mt-12 max-w-none border-t border-border pt-8">
       <h2 className="text-lg font-semibold">{sourcesHeading}</h2>
       <ul className="mt-3 list-disc pl-5 text-sm [&>li+li]:mt-2">
         {sources.map((source) => (

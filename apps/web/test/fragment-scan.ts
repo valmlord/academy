@@ -218,11 +218,9 @@ function lessonPageStrings(tree: CourseTree, lesson: LessonView, steps: StepSet)
   return [
     catalogPath(lesson.courseId),
     moduleAnchorPath(lesson.courseId, lesson.module.id),
-    durationLabel(lesson.estimatedMinutes),
-    // The theory step's h1 and `<title>`, its URL and the lesson crumb's bare URL.
+    // The theory step's h1 and `<title>`, its URL.
     stepTitle("theory", lesson.title),
     lessonStepPath(lesson.courseId, lesson.id, "theory"),
-    lessonPath(lesson.courseId, lesson.id),
     // The quiz step's h1, `<title>` and URL.
     ...(hasStep(steps, "quiz")
       ? [stepTitle("quiz", lesson.title), lessonStepPath(lesson.courseId, lesson.id, "quiz")]

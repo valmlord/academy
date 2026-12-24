@@ -1,7 +1,6 @@
 import type { QuizFile } from "@academy/lesson-schema/schema";
 import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
 import {
-  breadcrumbLabel,
   checksTabLabel,
   notFoundTitle,
   quizClosedTitle,
@@ -626,14 +625,14 @@ test("a client navigation's RSC payloads serve no grader fragment", async ({ pag
   await dialogLessonLink(dialog, catalogForTests.id, first.id).click();
   await expect(page.getByRole("heading", { level: 1, name: first.title })).toBeVisible();
   await capture.settle(page);
-  const catalogCrumb = page
-    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
-    .getByRole("link", { name: catalogForTests.title, exact: true });
+  const moduleLink = page
+    .getByRole("main")
+    .getByRole("link", { name: firstModule.title, exact: true });
   await waitForHydration(
-    catalogCrumb,
-    "the breadcrumb's catalog link is hydrated: an earlier click loads the catalog as a document and reads no RSC payload",
+    moduleLink,
+    "the module title's link is hydrated: an earlier click loads the catalog as a document and reads no RSC payload",
   );
-  await catalogCrumb.click();
+  await moduleLink.click();
   await expect(page.getByRole("heading", { level: 1, name: catalogForTests.title })).toBeVisible();
   await capture.settle(page);
 

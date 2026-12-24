@@ -238,8 +238,8 @@ const FIXTURE_ROWS: FixtureRow[] = [
     name: "reports a run that a lesson route joins from the course and lesson ids",
     grader: `URL = "${firstLessonRoute}"`,
     fragment: firstLessonRoute,
-    // second-lesson's prerequisite links first-lesson, its own theory step's lesson crumb links it, and the catalog's
-    // module dialog and the dashboard program link it.
+    // second-lesson's prerequisite links first-lesson, and the module dialog of the catalog and of each rail and the
+    // dashboard program link it.
     arrange: async (fixture) => ({
       trees: await fixtureTrees(fixture),
       learnerSource: learnerFilesText(fixture, [FIXTURE_COURSE_ID]),

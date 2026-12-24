@@ -96,8 +96,8 @@ export async function LessonText({ lessonDir }: LessonTextProps): Promise<ReactE
 /** The theory step's text container: the focus target of its load error's retry. */
 export const THEORY_TEXT_ID = "theory-text";
 
-// The theory step's text (proto.css `.theory-text`): the text, then its sources. The container takes the retry's focus with its
-// ring drawn outside, as the prototype's `--focus-offset`.
+// The theory step's text (proto.css `.theory-text`): the text, then its sources, both as wide as the column. The
+// container takes the retry's focus with its ring drawn outside, as the prototype's `--focus-offset`.
 export function TheoryStepText({
   markdown,
   sources,
@@ -106,7 +106,11 @@ export function TheoryStepText({
   sources: SourceView[];
 }): ReactElement {
   return (
-    <div id={THEORY_TEXT_ID} tabIndex={-1} className="focus-visible:outline-offset-2">
+    <div
+      id={THEORY_TEXT_ID}
+      tabIndex={-1}
+      className="focus-visible:outline-offset-2 [&_.prose]:max-w-none"
+    >
       <FocusOnMount id={THEORY_TEXT_ID} />
       <LessonMarkdown markdown={markdown} kind="theory" />
       <Sources sources={sources} />

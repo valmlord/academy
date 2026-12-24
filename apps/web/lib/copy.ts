@@ -168,9 +168,6 @@ export const rootErrorTitle = "Не удалось загрузить курсы
 export const notFoundTitle = "Страница не найдена";
 export const notFoundSentence = "Возможно, в адресе опечатка или ссылка устарела.";
 
-// design/flows/ia.md, vocabulary "outcomes"; design/pages/catalog/acceptance.md, Copy "outcomes heading".
-export const outcomesHeading = "Чему научитесь";
-
 // design/flows/ia.md, copy register "dashboard (F4, F18)" and "lesson (F6-F13, F19)": "около N мин".
 export function durationLabel(minutes: number): string {
   return `около ${minutes} мин`;
@@ -202,8 +199,7 @@ export const prerequisiteNotePrefix = "Сначала пройдите: ";
 // design/flows/ia.md, vocabulary "page region": the visually hidden heading of the lesson region.
 export const lessonRegionHeading = "Урок";
 
-// design/pages/lesson/acceptance.md, Copy: the breadcrumb's and the tab list's accessible names.
-export const breadcrumbLabel = "Навигация";
+// design/pages/lesson/acceptance.md, Copy: the tab list's accessible name.
 export const lessonTabsLabel = "Разделы урока";
 
 // design/flows/ia.md, vocabulary "task"; design/pages/lesson/acceptance.md, Copy "left tabs".
