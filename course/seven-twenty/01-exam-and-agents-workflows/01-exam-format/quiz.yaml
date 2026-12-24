@@ -1,127 +1,108 @@
 version: 1
 questions:
-  - id: ccd-domain-of-item
+  - id: ccd-fact-behind-same-texts
     type: single
     prompt: |
-      A practice item shows a Python wrapper around `client.messages.create`. It retries every
-      failed request three times with the same one-second delay, whether the API answered with a
-      rate-limit error, an overloaded error or an invalid-request error. The item asks which
-      correction to make.
-
-      Which exam domain is this item written against?
+      Программа магазина просит модель писать описания товаров. У всех чайников на сайте оказалось
+      одно и то же описание. Из настроек и журнала известно: модель получает название и
+      характеристики, но не фотографию. Инструкция для модели одна на все товары. Характеристики
+      приходят от поставщика раз в день. Готовый текст хранится под именем категории. По чайникам
+      был один запрос к модели, для первого из них. Какой факт объясняет, почему чайники описаны
+      одинаково?
     options:
-      - { id: a, text: "Domain 4: Eval, Testing, and Debugging" }
-      - { id: b, text: "Domain 8: Tools and MCP" }
-      - { id: c, text: "Domain 2: Applications and Integration" }
-      - { id: d, text: "Domain 5: Model Selection and Optimization" }
+      - { id: a, text: "Инструкция для модели одна на все товары" }
+      - { id: b, text: "Модель получает характеристики, но не фотографию" }
+      - { id: c, text: "Готовый текст хранится под именем категории" }
+      - { id: d, text: "Характеристики приходят от поставщика раз в день" }
     correct: [c]
     explanation: |
-      Ретраи, которые не различают классы ошибок Anthropic (rate limit, overloaded, invalid
-      request, timeout), гайд прямо называет в навыке Integration Resilience домена 2
-      Applications and Integration. Домен 4 разбирает сбои по трассе (галлюцинации, отказы,
-      дрейф формата) и отделяет слой интеграции от ответа модели, но такие ретраи гайд прямо
-      относит к домену 2. Домен 8 -
-      схемы и описания инструментов и MCP-серверы, домен 5 - выбор модели, параметры генерации
-      и стоимость.
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Integration Resilience
+      Текст первого чайника сохранили для всей категории, и остальные чайники получили его же. Про
+      них модель вообще не спрашивали: запрос был один. Поэтому ни инструкция, ни фотография, ни
+      характеристики на их описания не повлияли. Эти факты верны, но причина не в них.
 
-  - id: ccd-score-rule
-    type: multiple
-    prompt: |
-      A colleague's score report shows a scaled score of 733. The percent-correct lines by
-      domain range from 55% in one domain to 92% in another.
-
-      Which statements about how the result is decided are correct? Select TWO.
-    options:
-      - { id: a, text: "Pass or fail is decided by the total scaled score; the cut score is 720 on a 100-1,000 scale." }
-      - { id: b, text: "Every domain must reach at least 72% correct on its own, so the 55% domain means a fail." }
-      - { id: c, text: "A scaled score of 720 means that 72% of the 70 items were answered correctly." }
-      - { id: d, text: "The domain percentages show strengths and weaknesses and do not decide pass or fail." }
-    correct: [a, d]
-    explanation: |
-      Итог - pass/fail по суммарному масштабированному баллу, порог 720 на шкале 100-1000.
-      Проценты по доменам гайд называет справочными: они "not used to determine your pass or
-      fail result". Порога по каждому домену нет. 720 - не 72% пунктов: балл масштабированный,
-      порог установлен исследованием standard-setting, а 10 из 70 пунктов вообще не оцениваются.
-      Коллега с 733 сдал.
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, разделы 4 и 8
-
-  - id: ccd-pace-check
+  - id: ccd-fix-wrong-name-in-letter
     type: single
     prompt: |
-      You are 45 minutes into the exam and have just finished item 18. You plan to keep an even
-      pace across all items.
-
-      Where do you stand?
+      Помощник пишет письма клиентам, и иногда письмо начинается с чужого имени. В журнале видно,
+      что имя программа берёт из карточки, которую открыли последней. А менеджер, пока письмо
+      пишется, успевает открыть карточку другого клиента. Какое исправление убирает причину (root
+      cause)?
     options:
-      - { id: a, text: "About 4 items ahead of an even pace." }
-      - { id: b, text: "About 8 items behind an even pace." }
-      - { id: c, text: "On pace: 18 items in 45 minutes fits the time limit." }
-      - { id: d, text: "About 4 items behind an even pace." }
-    correct: [b]
-    explanation: |
-      На экзамене 70 пунктов за 120 минут, около 1:43 на пункт. За 45 минут при ровном темпе
-      пройдено примерно 26 пунктов (45 / 1,71), а сделано 18: отставание около 8. "Около 4
-      позади" получается, если считать по 2 минуты на пункт, это темп другого экзамена.
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 4
-
-  - id: ccd-unscored-items
-    type: single
-    prompt: |
-      The exam has 70 items, and 10 of them are unscored.
-
-      How should this change the way you work through the exam?
-    options:
-      - { id: a, text: "Skip items that look experimental, since those are probably the unscored ones." }
-      - { id: b, text: "Pace for 60 items, because the 10 unscored items always come at the end." }
-      - { id: c, text: "Give unusual items half the time, since they are likely unscored and count less." }
-      - { id: d, text: "Give every item the same care, because the unscored items are not identified." }
-    correct: [d]
-    explanation: |
-      Гайд: неоценённые пункты "not identified, are mixed with scored items", и прямо советует
-      "Allow time for every item". Узнать такой пункт по виду нельзя, в конце они не собраны,
-      поэтому пропуск или спешка на "странном" пункте с той же вероятностью стоит балла на
-      оцениваемом. Половинного веса нет: неоценённый пункт не считается вовсе, а оценённые
-      считаются полностью.
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, разделы 4 и 8
-
-  - id: ccd-weight-priority
-    type: single
-    prompt: |
-      One study day is left before the exam. Your two weakest areas are Domain 4 Eval, Testing,
-      and Debugging and Domain 6 Prompt and Context Engineering.
-
-      Going by the domain weights of the current guide, which should get the day first?
-    options:
-      - { id: a, text: "Domain 6, because it carries a larger share of the scored items." }
-      - { id: b, text: "Domain 4, because its 10% weight is the share of its items you must get right, and that bar is easiest to clear quickly." }
-      - { id: c, text: "Split the day evenly between the two weak domains." }
-      - { id: d, text: "Domain 4, because the guide gives its items more time than others." }
+      - { id: a, text: "Брать имя из карточки, с которой начали письмо" }
+      - { id: b, text: "Просить менеджеров перечитывать имя перед отправкой" }
+      - { id: c, text: "Просить модель сверять имя с открытой карточкой" }
+      - { id: d, text: "Взять модель, которая пишет письма быстрее" }
     correct: [a]
     explanation: |
-      В гайде v1.1 от 7 декабря 2026 у домена 6 вес 15%, у домена 4 - 10%, а вес домена -
-      "the approximate proportion of scored items drawn from each domain". Значит, по домену 6
-      будет больше оцениваемых пунктов. Вес не порог для домена: процент верных по доменам
-      справочный и pass/fail не решает, решает итоговый масштабированный балл.
-      Равная доля не следует из весов, а время в гайде одно на весь экзамен (120 минут на 70
-      пунктов), отдельного времени по доменам нет.
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, разделы 4 и 5
+      Имя берут не из той карточки, значит, нужно привязать письмо к карточке, с которой его начали.
+      Менеджер поймает часть ошибок, но программа продолжит их делать. Модель сверит имя с той же
+      чужой карточкой и ничего не заметит. Быстрая модель сделает ошибку реже, но не уберёт её.
 
-  - id: ccd-retake-policy
-    type: multiple
+  - id: ccd-retry-without-photo
+    type: single
     prompt: |
-      A candidate fails the first attempt and plans to try again.
-
-      Which statements about retakes are correct? Select TWO.
+      Покупатель прикрепил к вопросу фото, а помощник отвечает: "Пришлите, пожалуйста, фото". В
+      журнале видно, что программа передаёт модели только текст сообщения. Команда предлагает: если
+      помощник просит фото, автоматически повторить тот же запрос (retry). Что это изменит?
     options:
-      - { id: a, text: "The first retake is free if booked within 12 months." }
-      - { id: b, text: "The next attempt is possible 14 days after the first failed attempt." }
-      - { id: c, text: "The exam can be taken at most four times in a rolling 12-month period." }
-      - { id: d, text: "A waiting period applies only after a second failed attempt, not the first." }
-    correct: [b, c]
+      - { id: a, text: "Модель получит фото со вторым запросом" }
+      - { id: b, text: "Модель вспомнит фото из первого запроса" }
+      - { id: c, text: "Модель сама возьмёт фото со страницы" }
+      - { id: d, text: "Модель снова получит текст без фото" }
+    correct: [d]
     explanation: |
-      Политика пересдачи: ожидание 14 дней после первой неудачи, 30 после второй и 90 после
-      третьей; не больше четырёх попыток одного экзамена за скользящие 12 месяцев. Ожидание
-      начинается уже после первой неудачи. Бесплатной пересдачи нет: "The exam fee applies to
-      each attempt".
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 10, Retake policy
+      Повтор отправит то же самое, а фото в запросе как не было, так и нет. Вспомнить его модель не
+      может: в первом запросе его тоже не было. Сама на страницу она не заглядывает и видит только
+      то, что передала программа. Исправлять нужно программу: пусть отправляет и фото.
+
+  - id: ccd-pace-at-item-28
+    type: single
+    prompt: |
+      Вы закончили пункт 28 и посмотрели на часы: с начала экзамена прошло 55 минут. Успеваете ли вы
+      по нашему плану?
+    options:
+      - { id: a, text: "Вы примерно на минуту впереди" }
+      - { id: b, text: "Вы примерно на 7 минут позади" }
+      - { id: c, text: "Вы примерно на 7 минут впереди" }
+      - { id: d, text: "До пункта 35 судить рано" }
+    correct: [b]
+    explanation: |
+      Умножаем номер пункта на 1:43: для пункта 28 выходит около 48 минут. На часах 55, значит, вы
+      отстаёте примерно на 7. "На минуту впереди" получится, если считать по 2 минуты на пункт, но
+      тогда 70 пунктов заняли бы 140 минут. Ждать пункта 35 незачем: сверить часы можно на любом.
+
+  - id: ccd-hard-item-after-14
+    type: single
+    prompt: |
+      Вы закончили пункт 14, с начала экзамена прошло 30 минут. Пункт 15 оказался трудным: вы
+      прочитали условие, проверили варианты, но не уверены и хотите прочитать его ещё раз. Что
+      делать по нашему плану?
+    options:
+      - { id: a, text: "Выбрать лучший вариант и идти дальше" }
+      - { id: b, text: "Один раз перечитать и выбрать ответ" }
+      - { id: c, text: "Читать этот и следующие пункты быстрее" }
+      - { id: d, text: "Пропустить его и взять следующий" }
+    correct: [a]
+    explanation: |
+      Сначала сверим часы: 14 умножить на 1:43 будет около 24 минут, а прошло 30, вы отстаёте
+      примерно на 6. Пока вы отстаёте, план убирает перечитывание: одно чтение, одна проверка
+      вариантов, выбор. Перечитать трудный пункт можно, только когда вы идёте в темпе. Читать быстрее
+      опасно, легко проскочить деталь с причиной, а пропускать пункт план не предлагает: ответ
+      выбирают сразу.
+
+  - id: ccd-unfamiliar-item-12
+    type: single
+    prompt: |
+      Пункт 12 оказался на совсем незнакомую тему. Вы подозреваете, что он из тех десяти, которые не
+      оценивают (unscored items). Как с ним поступить?
+    options:
+      - { id: a, text: "Сразу отметить любой вариант" }
+      - { id: b, text: "Решать вдвое быстрее обычного" }
+      - { id: c, text: "Решать вдвое дольше обычного" }
+      - { id: d, text: "Решать как любой другой пункт" }
+    correct: [d]
+    explanation: |
+      Неоцениваемые пункты никак не помечены, и незнакомая тема ничего не доказывает. Если отметить
+      ответ наугад или поспешить, можно потерять балл на обычном пункте. Двойное время тоже ни к
+      чему: его придётся забрать у других.
+      Источник: гайд экзамена v1.1, разделы 4 и 8.
