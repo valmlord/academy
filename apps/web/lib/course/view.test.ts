@@ -25,6 +25,8 @@ import { CourseRootReadError } from "./errors";
 import type { CourseTree } from "./read";
 import {
   type CourseProgramView,
+  type DashboardHomeView,
+  type DashboardProjectView,
   type DashboardView,
   FIRST_RUN_PROGRESS,
   findLesson,
@@ -64,6 +66,8 @@ const readOf = (courseId: string, rows: [string, LessonProgressStatus][]): Progr
 });
 
 const FAILED: ProgressRead = { kind: "failed" };
+const NO_MARKS: CheckMarksRead = { kind: "read", marks: new Map() };
+const NO_EXAMS: ReadonlySet<string> = new Set();
 
 const linesOf = (view: CourseProgramView): LessonLineView[] =>
   view.modules.flatMap((module) => module.lessons);
@@ -203,9 +207,8 @@ checks:
     expect(view.next).toEqual({
       id: "second-lesson",
       title: "Second lesson",
+      moduleTitle: "Basics",
       firstOutcome: "Builds the artifact.",
-      estimatedMinutes: 20,
-      isStarted: false,
     });
     expect(view.totalLessons).toBe(1);
     expect(view.passedLessons).toBe(0);
@@ -288,44 +291,39 @@ const TWO_MODULES = courseOf([
   [counted("c")],
 ]);
 
-/** The next lesson's id and whether it is started, the course's passed count, each module's passed count. */
-type StatusesOutcome = [next: string | null, isStarted: boolean, passed: number, modules: number[]];
+/** The next lesson's id, the course's passed count, each module's passed count. */
+type StatusesOutcome = [next: string | null, passed: number, modules: number[]];
 
 describe("toDashboardView over stored statuses", () => {
   it.each<[string, Record<string, LessonProgressStatus>, StatusesOutcome]>([
-    ["T1 no rows: a is next, not started, nothing passed", {}, ["a", false, 0, [0, 0]]],
-    ["T2 a in progress: a is next and started", { a: "in-progress" }, ["a", true, 0, [0, 0]]],
-    [
-      "T3 a completed: b is next, one passed in module 0",
-      { a: "completed" },
-      ["b", false, 1, [1, 0]],
-    ],
+    ["T1 no rows: a is next, nothing passed", {}, ["a", 0, [0, 0]]],
+    ["T2 a in progress: a is still next", { a: "in-progress" }, ["a", 0, [0, 0]]],
+    ["T3 a completed: b is next, one passed in module 0", { a: "completed" }, ["b", 1, [1, 0]]],
     [
       "T4 a not passed: b is next, a counts in the total only",
       { a: "not-passed" },
-      ["b", false, 0, [0, 0]],
+      ["b", 0, [0, 0]],
     ],
     [
       "T5 every lesson completed: no next, all passed",
       { a: "completed", b: "completed", c: "completed" },
-      [null, false, 3, [2, 1]],
+      [null, 3, [2, 1]],
     ],
     [
       "T6 a completed and the rest not passed: no next, one passed",
       { a: "completed", b: "not-passed", c: "not-passed" },
-      [null, false, 1, [1, 0]],
+      [null, 1, [1, 0]],
     ],
     [
       "T7 rows of an uncounted and an unknown lesson count nowhere",
       { u: "completed", gone: "completed" },
-      ["a", false, 0, [0, 0]],
+      ["a", 0, [0, 0]],
     ],
   ])("%s", (_row, rows, expected) => {
     const view = toDashboardView(TWO_MODULES, new Map(Object.entries(rows)));
 
     expect([
       view.next?.id ?? null,
-      view.next?.isStarted ?? false,
       view.passedLessons,
       view.modules.map((module) => module.passedCount),
     ]).toEqual(expected);
@@ -344,7 +342,7 @@ const drawnCourseArb = fc.record({
 });
 
 describe("toDashboardView over drawn statuses", () => {
-  it("counts completed lessons, picks the first unfinished one and marks it started by its row (P1-P4)", () => {
+  it("counts completed lessons and picks the first unfinished one (P1-P4)", () => {
     fc.assert(
       fc.property(drawnCourseArb, ({ modules, unknownRows }) => {
         const lessons = modules.map((statuses, m) =>
@@ -369,9 +367,6 @@ describe("toDashboardView over drawn statuses", () => {
           ({ status }) => status !== "completed" && status !== "not-passed",
         );
         expect(view.next?.id ?? null).toBe(unfinished?.id ?? null);
-        if (unfinished !== undefined) {
-          expect(view.next?.isStarted).toBe(unfinished.status !== null);
-        }
         expect(view.passedLessons).toBeGreaterThanOrEqual(0);
         expect(view.passedLessons).toBeLessThanOrEqual(view.totalLessons);
       }),
@@ -551,122 +546,230 @@ describe("the next lesson's first outcome", () => {
   });
 });
 
-describe("toDashboardHome (Q1)", () => {
-  const homeOf = async (progress: ProgressRead) => {
+/** The home view of a page that shows courses; any other kind fails the test. */
+function shownHome(home: DashboardHomeView): Extract<DashboardHomeView, { kind: "course" }> {
+  if (home.kind !== "course") throw new Error(`the dashboard shows ${home.kind}, not its courses`);
+  return home;
+}
+
+describe("toDashboardHome", () => {
+  const homeOf = async (progress: ProgressRead): Promise<DashboardHomeView> => {
     const every = await readEveryCourse(fixtureSource(fixture.root));
-    return toDashboardHome(every.kind === "courses" ? every.courses : [], progress);
+    return toDashboardHome(
+      every.kind === "courses" ? every.courses : [],
+      progress,
+      NO_MARKS,
+      NO_EXAMS,
+    );
   };
 
-  it("shows the Card of the first readable course with a next lesson and that course's program", async () => {
-    const home = await homeOf(FIRST_RUN_PROGRESS);
+  it("shows the next lesson of the first readable course that has one, with that course's count", async () => {
+    const { card } = shownHome(await homeOf(FIRST_RUN_PROGRESS));
 
-    expect(home).toMatchObject({
-      kind: "course",
-      card: {
-        kind: "next",
-        courseId: FIXTURE_COURSE_ID,
-        courseTitle: "Fixture course",
-        lesson: { id: "second-lesson", isStarted: false },
-        isProgressUnavailable: false,
+    expect(card).toEqual({
+      kind: "next",
+      courseId: FIXTURE_COURSE_ID,
+      lesson: {
+        id: "second-lesson",
+        title: "Second lesson",
+        moduleTitle: "Basics",
+        firstOutcome: "Builds the artifact.",
       },
-      course: { id: FIXTURE_COURSE_ID, line: { kind: "count", passed: 0, total: 1 } },
-      isProgressUnavailable: false,
+      count: { passed: 0, total: 1 },
     });
   });
 
-  it("marks the Card's lesson and no other in the program (dashboard AC4)", async () => {
-    const home = await homeOf(FIRST_RUN_PROGRESS);
-
-    const card = home.kind === "course" ? home.card : null;
-    const cardLessonId = card?.kind === "next" ? card.lesson.id : null;
-    const marked = home.kind === "course" ? linesOf(home.course).filter((line) => line.isNext) : [];
-    expect(cardLessonId).toBe("second-lesson");
-    expect(marked.map((line) => line.id)).toEqual([cardLessonId]);
-  });
-
-  it("takes the Card from the next course when the first one has every lesson finished", async () => {
+  it("takes the card and the project from the next course when the first one has every lesson finished", async () => {
     makeBrokenCourseReadable(fixture);
 
-    const home = await homeOf(readOf(BROKEN_COURSE_ID, [["broken-lesson", "completed"]]));
+    const { card, project } = shownHome(
+      await homeOf(readOf(BROKEN_COURSE_ID, [["broken-lesson", "completed"]])),
+    );
 
-    expect(home).toMatchObject({
-      kind: "course",
-      card: { kind: "next", courseId: FIXTURE_COURSE_ID },
-      course: { id: FIXTURE_COURSE_ID },
-    });
+    expect(card).toMatchObject({ kind: "next", courseId: FIXTURE_COURSE_ID });
+    expect(project).toBeNull();
   });
 
-  it.each<[LessonProgressStatus, boolean]>([
-    ["completed", true],
-    ["not-passed", false],
-  ])(
-    "shows the end Card and keeps the program when the only counted lesson is %s",
-    async (status, isAllPassed) => {
-      const home = await homeOf(readOf(FIXTURE_COURSE_ID, [["second-lesson", status]]));
+  it("marks the card's lesson, and no other, in the group of the card's course", async () => {
+    const { card, groups } = shownHome(await homeOf(FIRST_RUN_PROGRESS));
 
-      expect(home).toMatchObject({
-        kind: "course",
-        card: { kind: "end", courseId: FIXTURE_COURSE_ID, isAllPassed },
-        course: { id: FIXTURE_COURSE_ID },
+    const cardLessonId = card?.kind === "next" ? card.lesson.id : null;
+    const markers = groups.flatMap((group) =>
+      "isUnreadable" in group ? [] : group.modules.map((module) => module.marker?.lessonId ?? null),
+    );
+    expect(cardLessonId).toBe("second-lesson");
+    expect(markers).toEqual([cardLessonId, null]);
+  });
+
+  it.each<[LessonProgressStatus, boolean, number]>([
+    ["completed", true, 1],
+    ["not-passed", false, 0],
+  ])(
+    "shows the end card and keeps the groups when the only counted lesson is %s",
+    async (status, isAllPassed, passed) => {
+      const { card, groups } = shownHome(
+        await homeOf(readOf(FIXTURE_COURSE_ID, [["second-lesson", status]])),
+      );
+
+      expect(card).toEqual({
+        kind: "end",
+        courseId: FIXTURE_COURSE_ID,
+        courseTitle: "Fixture course",
+        isAllPassed,
+        count: { passed, total: 1 },
       });
+      expect(groups).toHaveLength(2);
     },
   );
 
-  it("shows the first counted lesson and the progress-unavailable line when the read failed", async () => {
+  it("shows the first counted lesson with no count, dot or marker while progress cannot be read", async () => {
     makeBrokenCourseReadable(fixture);
 
-    const home = await homeOf(FAILED);
+    const { card, project, groups } = shownHome(await homeOf(FAILED));
 
-    expect(home).toMatchObject({
-      kind: "course",
-      card: {
-        kind: "next",
-        courseId: BROKEN_COURSE_ID,
-        lesson: { id: "broken-lesson", isStarted: false },
-        isProgressUnavailable: true,
-      },
-      course: { id: BROKEN_COURSE_ID, line: { kind: "progress-unavailable" } },
-      isProgressUnavailable: true,
+    expect(card).toMatchObject({
+      kind: "next",
+      courseId: BROKEN_COURSE_ID,
+      lesson: { id: "broken-lesson" },
+      count: null,
     });
+    expect(project).toMatchObject({ lessonId: "broken-lesson", state: null });
+    const modules = groups.flatMap((group) => ("isUnreadable" in group ? [] : group.modules));
+    expect(modules.map(({ id, dot, marker }) => [id, dot, marker])).toEqual([
+      ["only", null, null],
+      ["basics", null, null],
+      ["later", null, null],
+    ]);
   });
 
-  it("shows no Card and the program of a course with visible lessons and none counted", async () => {
+  it("shows the groups and no card when no visible lesson is counted", async () => {
     rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
     writeTheoryOnlyCourse(fixture, "a-theory-course");
 
-    const home = await homeOf(FIRST_RUN_PROGRESS);
+    const { card, project, groups } = shownHome(await homeOf(FIRST_RUN_PROGRESS));
 
-    expect(home).toMatchObject({
-      kind: "course",
-      card: null,
-      course: { id: "a-theory-course", line: { kind: "no-counted" } },
-    });
+    expect([card, project]).toEqual([null, null]);
+    expect(groups.map((group) => group.title)).toEqual([THEORY_COURSE_TITLE, BROKEN_COURSE_ID]);
   });
 
-  it("names the first readable course when no readable course has a visible lesson (dashboard AC7)", async () => {
+  it("says that no lesson is ready when no readable course has a visible one, also beside a failing course", async () => {
     fixture.write(
       `${FIXTURE_COURSE_ID}/00-basics/module.yaml`,
       "id: basics\ntitle: Basics\nsummary: S.\nstatus: planned\nlessons:\n  - 01-first\n",
     );
 
-    const home = await homeOf(FIRST_RUN_PROGRESS);
-
-    expect(home).toEqual({ kind: "no-lessons", courseTitle: "Fixture course" });
+    expect(await homeOf(FIRST_RUN_PROGRESS)).toEqual({ kind: "no-lessons" });
   });
 
-  it("names no course when the listing is empty", () => {
-    expect(toDashboardHome([], FIRST_RUN_PROGRESS)).toEqual({
+  it("says that no lesson is ready when the listing is empty", () => {
+    expect(toDashboardHome([], FIRST_RUN_PROGRESS, NO_MARKS, NO_EXAMS)).toEqual({
       kind: "no-lessons",
-      courseTitle: null,
     });
   });
 
   it("is the course error when every listed course fails", async () => {
     breakFixtureModule();
 
-    const home = await homeOf(FIRST_RUN_PROGRESS);
+    expect(await homeOf(FIRST_RUN_PROGRESS)).toEqual({ kind: "course-error" });
+  });
 
-    expect(home).toEqual({ kind: "course-error" });
+  it("gives every listed course its group in list order, a course that cannot be read named by its id", async () => {
+    const { groups } = shownHome(await homeOf(FIRST_RUN_PROGRESS));
+
+    expect(groups).toEqual([
+      { courseId: BROKEN_COURSE_ID, title: BROKEN_COURSE_ID, isUnreadable: true },
+      {
+        courseId: FIXTURE_COURSE_ID,
+        title: "Fixture course",
+        modules: [
+          {
+            id: "basics",
+            title: "Basics",
+            isProject: false,
+            dot: "empty",
+            lessons: [
+              { id: "first-lesson", title: "First lesson", quiz: null, practice: null },
+              { id: "second-lesson", title: "Second lesson", quiz: "open", practice: "open" },
+            ],
+            marker: { kind: "next", lessonId: "second-lesson" },
+          },
+          { id: "later", title: "Later", isProject: false, dot: null, lessons: [], marker: null },
+        ],
+      },
+    ]);
+  });
+
+  it("names a course that cannot be read by its course.yaml title when that file reads", async () => {
+    makeBrokenCourseReadable(fixture);
+    breakFixtureModule();
+
+    const { groups } = shownHome(await homeOf(FIRST_RUN_PROGRESS));
+
+    expect(groups[1]).toEqual({
+      courseId: FIXTURE_COURSE_ID,
+      title: "Fixture course",
+      isUnreadable: true,
+    });
+  });
+});
+
+describe("the project card (A764-11)", () => {
+  const projectOf = (tree: CourseTree, progress: ProgressRead): DashboardProjectView | null =>
+    shownHome(toDashboardHome([{ kind: "course", tree }], progress, NO_MARKS, NO_EXAMS)).project;
+
+  // Every lesson of these courses is of type project unless it says otherwise.
+  const uncounted = readyLesson("u", [hiddenTaskCheck("t", 2)]);
+  const theory = (id: string): Lesson => ({ ...counted(id), type: "theory" });
+  const PROJECT_COURSE = courseOf([[theory("t")], [uncounted, counted("a"), counted("b")]]);
+
+  it.each<[string, ProgressRead, string, DashboardProjectView["state"]]>([
+    [
+      "the first counted lesson, past an uncounted one, when nothing is started",
+      statusRead({}),
+      "a",
+      { dot: "empty", passed: 0, total: 2 },
+    ],
+    [
+      "the lesson after one that is not passed",
+      statusRead({ a: "not-passed" }),
+      "b",
+      { dot: "half", passed: 0, total: 2 },
+    ],
+    [
+      "the first visible lesson when every counted one is passed",
+      statusRead({ a: "completed", b: "completed" }),
+      "u",
+      { dot: "full", passed: 2, total: 2 },
+    ],
+    [
+      "the first visible lesson when every counted one is finished and one is not passed",
+      statusRead({ a: "completed", b: "not-passed" }),
+      "u",
+      { dot: "half", passed: 1, total: 2 },
+    ],
+    ["the first counted lesson, with no state, while progress cannot be read", FAILED, "a", null],
+  ])("opens %s", (_name, progress, lessonId, state) => {
+    expect(projectOf(PROJECT_COURSE, progress)).toEqual({
+      courseId: "course",
+      lessonId,
+      title: "Module 1",
+      state,
+    });
+  });
+
+  it("has no state for a project with no counted lesson", () => {
+    const tree = courseOf([[theory("t")], [uncounted]]);
+
+    expect(projectOf(tree, statusRead({ u: "completed" }))).toEqual({
+      courseId: "course",
+      lessonId: "u",
+      title: "Module 1",
+      state: null,
+    });
+  });
+
+  it("is absent when no module has more than half project lessons", () => {
+    expect(projectOf(courseOf([[theory("t"), counted("a")]]), statusRead({}))).toBeNull();
   });
 });
 
@@ -788,9 +891,6 @@ describe("toFrameCourses", () => {
 });
 
 describe("toModuleViews", () => {
-  const NO_MARKS: CheckMarksRead = { kind: "read", marks: new Map() };
-  const NO_EXAMS: ReadonlySet<string> = new Set();
-
   it.each<[string, Record<string, LessonProgressStatus>, (string | null)[]]>([
     ["no row", {}, ["empty", "empty"]],
     ["only an uncounted lesson's row", { u: "completed" }, ["empty", "empty"]],

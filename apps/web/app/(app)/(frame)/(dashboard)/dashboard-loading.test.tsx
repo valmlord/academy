@@ -26,6 +26,7 @@ vi.mock(
   "@/lib/progress/server",
   async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
   getSession: vi.fn(async () => SESSION),

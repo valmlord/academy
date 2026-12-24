@@ -1,21 +1,21 @@
 import { htmlEscapeJsonString } from "next/dist/shared/lib/htmlescape";
 import { Fragment, isValidElement } from "react";
 import { moduleHeadingId } from "@/components/catalog/fragment-focus";
-import { programModuleHeadingId } from "@/components/dashboard/program";
 import { Sources } from "@/components/lesson/sources";
 import { CopyButton } from "@/components/markdown/copy-button";
 import { sectionsOf } from "@/components/markdown/headings";
 import { LessonMarkdown } from "@/components/markdown/lesson-markdown";
 import { ScrollableCode } from "@/components/markdown/scrollable-code";
-import { durationLabel, stepTitle } from "@/lib/copy";
+import { durationLabel, nextLessonTitle, stepTitle } from "@/lib/copy";
 import type { ListedCourseRead } from "@/lib/course/courses";
 import { courseElementId } from "@/lib/course/element-id";
-import { lessonLineTitle, moduleHeading } from "@/lib/course/line-text";
 import { nodeCourseFs } from "@/lib/course/node-fs";
 import type { CourseTree } from "@/lib/course/read";
 import { readLessonText } from "@/lib/course/text";
 import {
+  type DashboardCardView,
   type DashboardHomeView,
+  type DashboardProjectView,
   FIRST_RUN_PROGRESS,
   findLesson,
   type LessonView,
@@ -181,18 +181,22 @@ class CatalogLessonNotFoundError extends Error {
 
 const NO_MARKS: CheckMarksRead = { kind: "failed" };
 
-// The ids and the module dialog's links; the browser builds the links from the module views.
+// The module dialogs' links, which the browser builds from the module views.
+function dialogLinks(courseId: string, modules: readonly ModuleView[]): string[] {
+  return modules.flatMap((module) =>
+    module.lessons.flatMap((lesson) => [
+      lessonPath(courseId, lesson.id),
+      ...(lesson.quiz === null ? [] : [lessonStepPath(courseId, lesson.id, "quiz")]),
+      ...(lesson.practice === null ? [] : [lessonStepPath(courseId, lesson.id, "practice")]),
+    ]),
+  );
+}
+
 function catalogPageStrings(courseId: string, modules: readonly ModuleView[]): string[] {
   return [
     courseElementId(courseId, "line"),
-    ...modules.flatMap((module) => [
-      moduleHeadingId(module.id),
-      ...module.lessons.flatMap((lesson) => [
-        lessonPath(courseId, lesson.id),
-        ...(lesson.quiz === null ? [] : [lessonStepPath(courseId, lesson.id, "quiz")]),
-        ...(lesson.practice === null ? [] : [lessonStepPath(courseId, lesson.id, "practice")]),
-      ]),
-    ]),
+    ...modules.map((module) => moduleHeadingId(module.id)),
+    ...dialogLinks(courseId, modules),
   ];
 }
 
@@ -270,37 +274,34 @@ async function lessonTexts(
   ];
 }
 
+function cardPageStrings(card: DashboardCardView, project: DashboardProjectView | null): string[] {
+  return [
+    ...(card.kind === "next"
+      ? [nextLessonTitle(card.lesson.title), lessonPath(card.courseId, card.lesson.id)]
+      : [catalogPath(card.courseId)]),
+    ...(project === null ? [] : [lessonPath(project.courseId, project.lessonId)]),
+  ];
+}
+
 function dashboardTexts(home: DashboardHomeView): LearnerText[] {
   if (home.kind !== "course") return [];
+  const { card, project, groups } = home;
   const texts: LearnerText[] = [];
-  const { card, course } = home;
-  if (card?.kind === "next") {
+  if (card !== null) {
+    const at = { courseId: card.courseId, lessonId: null };
+    texts.push({ ...at, source: "dashboard view", strings: servedStrings([card, project]) });
+    texts.push({ ...at, source: "dashboard page", strings: cardPageStrings(card, project) });
+  }
+  for (const group of groups) {
+    const at = { courseId: group.courseId, lessonId: null };
+    texts.push({ ...at, source: "dashboard view", strings: servedStrings(group) });
+    if ("isUnreadable" in group) continue;
     texts.push({
-      courseId: card.courseId,
-      lessonId: null,
+      ...at,
       source: "dashboard page",
-      strings: [
-        durationLabel(card.lesson.estimatedMinutes),
-        lessonPath(card.courseId, card.lesson.id),
-      ],
+      strings: dialogLinks(group.courseId, group.modules),
     });
   }
-  texts.push({
-    courseId: course.id,
-    lessonId: null,
-    source: "dashboard page",
-    strings: [
-      courseElementId(course.id, "line"),
-      ...course.modules.flatMap((module) => [
-        moduleHeading(module),
-        programModuleHeadingId(module.id),
-        ...module.lessons.flatMap((lesson) => [
-          lessonLineTitle(lesson),
-          lessonPath(course.id, lesson.id),
-        ]),
-      ]),
-    ],
-  });
   return texts;
 }
 
@@ -339,10 +340,10 @@ export async function servedLearnerTexts(
       texts.push(...(await lessonTexts(tree, root, lesson.id)));
     }
   }
-  // Which course the dashboard shows depends on every course and their order, so the dashboard and my courses are
-  // built once over all trees, as the pages do.
+  // Which course the dashboard's cards show depends on every course and their order, so the dashboard and my courses
+  // are built once over all trees, as the pages do.
   const reads = [...trees].sort(byId).map((tree): ListedCourseRead => ({ kind: "course", tree }));
-  texts.push(...dashboardTexts(toDashboardHome(reads, FIRST_RUN_PROGRESS)));
+  texts.push(...dashboardTexts(toDashboardHome(reads, FIRST_RUN_PROGRESS, NO_MARKS, new Set())));
   texts.push(...myCoursesTexts(toMyCourseRows(reads, FIRST_RUN_PROGRESS)));
   return texts;
 }

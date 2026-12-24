@@ -362,6 +362,13 @@ export const lessonTextErrorTitle = "Не удалось загрузить те
 // line; the passed-of-total count for a module line and as the course bar's value text.
 export const nextLessonHeading = "Следующий урок";
 export const startLessonLabel = "Начать";
+// design/pages/dashboard/acceptance.md, Copy rows "Cards" and "bars (names)" (#793).
+export function nextLessonTitle(title: string): string {
+  return `Урок: ${title}`;
+}
+export const projectLabel = "Проект";
+export const courseProgressLabel = "Прогресс курса";
+export const projectProgressLabel = "Прогресс проекта";
 export const noPassedLessonsMessage = "Пока нет пройденных уроков";
 export function moduleProgressLabel(passed: number, total: number): string {
   return `${passed} из ${total} уроков`;

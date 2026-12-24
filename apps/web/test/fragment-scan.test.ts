@@ -45,7 +45,7 @@ const FIRST_LESSON_DIR = "fixture-course/00-basics/01-first";
 const THEORY_FILE = `${FIRST_LESSON_DIR}/theory.md`;
 const TASK_FILE = `${FIRST_LESSON_DIR}/task.md`;
 const FIRST_LESSON_YAML = `${FIRST_LESSON_DIR}/lesson.yaml`;
-const BASICS_MODULE_YAML = "fixture-course/00-basics/module.yaml";
+const SECOND_LESSON_YAML = "fixture-course/00-basics/02-second/lesson.yaml";
 const LEARNER_FILE_NAMES = new Set([
   "course.yaml",
   "module.yaml",
@@ -197,7 +197,7 @@ const FIXTURE_ROWS: FixtureRow[] = [
   },
   {
     id: "F7",
-    name: "reports a run that the step rail of every lesson of the module and the dashboard program join from the lesson number and title",
+    name: "reports a run that the step rail of every lesson of the module joins from the lesson number and title",
     grader: 'ROW = "01. First lesson of the basics"',
     fragment: "01. First lesson of the basics",
     arrange: async (fixture) => {
@@ -215,35 +215,34 @@ const FIXTURE_ROWS: FixtureRow[] = [
     expected: [
       ...findings("lesson page", "first-lesson", ALL_FORMS, "01. First lesson of the basics"),
       ...findings("lesson page", "second-lesson", ALL_FORMS, "01. First lesson of the basics"),
-      ...findings("dashboard page", null, ALL_FORMS, "01. First lesson of the basics"),
     ],
   },
   {
     id: "F8",
-    name: "reports a run that the dashboard program joins from the module number and title",
-    grader: 'MODULE = "00. Basics of the stamp mod"',
-    fragment: "00. Basics of the stamp mod",
+    name: "reports a run that the dashboard's Card 1 joins from its fixed word and the lesson title",
+    grader: 'CARD = "Урок: Second lesson of the basics"',
+    fragment: "Урок: Second lesson of the basics",
     arrange: async (fixture) => {
       rewriteLine(
         fixture,
-        BASICS_MODULE_YAML,
-        "title: Basics",
-        "title: Basics of the stamp module",
+        SECOND_LESSON_YAML,
+        "title: Second lesson",
+        "title: Second lesson of the basics module",
       );
       return {
         trees: await fixtureTrees(fixture),
         learnerSource: learnerFilesText(fixture, [FIXTURE_COURSE_ID]),
       };
     },
-    expected: [...findings("dashboard page", null, ALL_FORMS, "00. Basics of the stamp mod")],
+    expected: findings("dashboard page", null, ALL_FORMS, "Урок: Second lesson of the basics"),
   },
   {
     id: "F9",
     name: "reports a run that a lesson route joins from the course and lesson ids",
     grader: `URL = "${firstLessonRoute}"`,
     fragment: firstLessonRoute,
-    // second-lesson's prerequisite links first-lesson, its own theory step's lesson crumb links it, and the catalog's
-    // module dialog and the dashboard program link it.
+    // second-lesson's prerequisite links first-lesson, its own theory step's lesson crumb links it, and the module
+    // dialogs of the catalog and the dashboard link it.
     arrange: async (fixture) => ({
       trees: await fixtureTrees(fixture),
       learnerSource: learnerFilesText(fixture, [FIXTURE_COURSE_ID]),
