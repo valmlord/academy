@@ -5,7 +5,8 @@ import { useEffect } from "react";
 // design/flows/ia.md R3: F6 / Shift+F6, and Ctrl+Shift+. / Ctrl+Shift+, as the fallback chord (matched
 // by KeyboardEvent.code, so the Russian layout works), move focus between the regions marked
 // data-region: the top bar, the notifications wrapper only while it is a region, then main. Focus
-// lands on the region's first focusable element, or on the region itself when it has none.
+// lands on the element the region names in data-region-focus, else on its first focusable element, or on
+// the region itself when it has none.
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -41,10 +42,19 @@ function regions(): HTMLElement[] {
 }
 
 /**
- * Focuses the region's first drawn focusable element that is not a roving `tabindex="-1"` (the unselected switch
- * tab), or the region itself when it has none.
+ * Focuses the first drawn element of the region's `data-region-focus` selector, else its first drawn focusable
+ * element that is not a roving `tabindex="-1"` (the unselected switch tab), or the region itself when it has none.
  */
 export function focusInto(region: HTMLElement): void {
+  const landingSelector = region.dataset.regionFocus;
+  const landing =
+    landingSelector === undefined
+      ? undefined
+      : Array.from(region.querySelectorAll<HTMLElement>(landingSelector)).find(isRendered);
+  if (landing !== undefined) {
+    landing.focus();
+    return;
+  }
   const first = Array.from(region.querySelectorAll<HTMLElement>(FOCUSABLE)).find(
     (element) => element.getAttribute("tabindex") !== "-1" && isRendered(element),
   );

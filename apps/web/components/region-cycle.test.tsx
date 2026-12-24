@@ -271,6 +271,42 @@ describe("RegionCycle on the lesson layout (#106 design 2.6)", () => {
     expect(screen.getByRole("button", { name: "selected" })).toHaveFocus();
   });
 
+  it("lands on the first drawn element the region names, before its first control", () => {
+    render(
+      <>
+        <section data-region data-region-focus="[data-status-action], [aria-selected='true']">
+          <button type="button">details</button>
+          <button type="button" data-status-action hidden>
+            retry
+          </button>
+          <button type="button" role="tab" aria-selected="true">
+            selected
+          </button>
+        </section>
+        <RegionCycle />
+      </>,
+    );
+
+    pressF6();
+
+    expect(screen.getByRole("tab")).toHaveFocus();
+  });
+
+  it("lands on the region's first control when nothing it names is drawn", () => {
+    render(
+      <>
+        <section data-region data-region-focus="[role='treeitem']">
+          <button type="button">first</button>
+        </section>
+        <RegionCycle />
+      </>,
+    );
+
+    pressF6();
+
+    expect(screen.getByRole("button")).toHaveFocus();
+  });
+
   it("keeps focus in an open menu and swallows the key (R6)", () => {
     render(
       <>
