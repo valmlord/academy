@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { openCourseLabel, stepNextLabel } from "@/lib/copy";
 import { NextLink } from "./next-link";
@@ -24,5 +24,20 @@ describe("NextLink", () => {
     const link = screen.getByRole("link", { name: openCourseLabel });
     expect(link).toHaveAttribute("href", "/courses/c");
     expect(link.querySelector("svg")).toBeNull();
+  });
+
+  // fireEvent answers false when the default action, here the navigation, was prevented.
+  it.each([
+    ["does not follow the second click of a double click", { detail: 2 }, false],
+    ["follows a single click", { detail: 1 }, true],
+    ["follows a keyboard press", { detail: 0 }, true],
+    ["leaves a repeated click with Command to the browser", { detail: 2, metaKey: true }, true],
+    ["leaves a repeated click with Control to the browser", { detail: 2, ctrlKey: true }, true],
+    ["leaves a repeated click with Shift to the browser", { detail: 2, shiftKey: true }, true],
+    ["leaves a repeated click with Alt to the browser", { detail: 2, altKey: true }, true],
+  ])("%s", (_label, init, isFollowed) => {
+    render(<NextLink target={{ kind: "course", href: "#course" }} variant="default" />);
+
+    expect(fireEvent.click(screen.getByRole("link"), init)).toBe(isFollowed);
   });
 });

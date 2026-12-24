@@ -30,8 +30,8 @@ import type {
   OrdinaryQuizView,
   QuizViewQuestion,
 } from "@/lib/quiz/view";
+import { isMultiClickRepeat, preventHeldEnter } from "@/lib/repeated-press";
 import { QuizReview } from "./quiz-review";
-import { isMultiClickRepeat, preventHeldEnter } from "./repeated-press";
 import { focusHeading } from "./reveal";
 import type { OrdinaryQuizSession } from "./use-ordinary-quiz";
 import type { QuizReviewMode } from "./use-quiz-session";

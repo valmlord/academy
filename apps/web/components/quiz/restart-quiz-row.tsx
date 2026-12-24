@@ -5,7 +5,11 @@ import { type ReactElement, useId } from "react";
 import { useStepState } from "@/components/lesson-steps/step-state-context";
 import { Button } from "@/components/ui/button";
 import { quizRetryLabel } from "@/lib/copy";
-import { isMultiClickRepeat, preventHeldEnter } from "./repeated-press";
+import {
+  isMultiClickRepeat,
+  preventHeldEnter,
+  preventRepeatedPressFocus,
+} from "@/lib/repeated-press";
 
 // "Пройти заново" (design/pages/lesson-quiz, proto.css `.rail-reason`). The page draws it twice, in the
 // rail and, where the rail is not drawn, in the step header, so every id is generated. The failure
@@ -23,11 +27,14 @@ export function RestartQuizRow({ className }: { className?: string }): ReactElem
         size="sm"
         aria-disabled={disabledReason !== null || undefined}
         aria-describedby={disabledReason === null ? undefined : reasonId}
-        // Safari does not focus a clicked button, and a failed restart leaves focus where it is.
         onKeyDown={preventHeldEnter}
+        onMouseDown={preventRepeatedPressFocus}
         onClick={(event) => {
+          // By the second click a restart may have moved focus to question 1.
+          if (isMultiClickRepeat(event)) return;
+          // Safari does not focus a clicked button, and a failed restart leaves focus where it is.
           event.currentTarget.focus();
-          if (disabledReason === null && !isMultiClickRepeat(event)) run?.();
+          if (disabledReason === null) run?.();
         }}
       >
         {quizRetryLabel}

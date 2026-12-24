@@ -20,6 +20,7 @@ import {
   quizReviewWrongLabel,
   quizScoreLine,
   railLessonStatusText,
+  stepNextLabel,
   taskBlockLabel,
 } from "../lib/copy";
 import { nodeCourseFs } from "../lib/course/node-fs";
@@ -205,9 +206,18 @@ for (const width of RESTART_WIDTHS) {
         .getByRole("button", { name: quizRetryLabel, exact: true });
       await expect(inRail).toHaveCount(width === 375 ? 0 : 1);
 
+      if (width === 375) {
+        // The step end's link: a double click on the last button can land its second click there.
+        const next = page.getByRole("link", { name: stepNextLabel, exact: true }).last();
+        await pressAsSecondClick(page, next);
+      }
+
       await restartButton(page).click();
 
       await expect(ordinaryHeading(page, lesson.quiz, 0)).toBeFocused();
+      await pressAsSecondClick(page, restartButton(page));
+      await expect(ordinaryHeading(page, lesson.quiz, 0)).toBeFocused();
+      await expect(page).toHaveURL(QUIZ_PATH);
       const [firstQuestion] = lesson.quiz.questions;
       if (firstQuestion === undefined) throw new Error(`${LESSON_ID} has no question 1`);
       await expect(optionControls(page, firstQuestion, true)).toHaveCount(0);

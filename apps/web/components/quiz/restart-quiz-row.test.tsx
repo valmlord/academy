@@ -303,4 +303,28 @@ describe("RestartQuizRow and a repeated press", () => {
     expect(restart).not.toHaveBeenCalled();
     expect(isRepeatAllowed).toBe(false);
   });
+
+  it("leaves focus on question 1 when the second click of a double click lands after the restart", async () => {
+    const { view } = ordinaryQuizOf({ attemptId: "attempt-2" });
+    renderPage(ordinaryQuizOf({ newest: FAILED_RECORD }), {
+      restart: async () => ({ kind: "restarted", view }),
+    });
+    const [button] = copies();
+    await press(button);
+    const heading = screen.getByRole("heading", { name: quizQuestionHeading(1, 2) });
+    expect(heading).toHaveFocus();
+
+    fireEvent.click(button, { detail: 2 });
+
+    expect(heading).toHaveFocus();
+  });
+
+  it("keeps the browser from focusing the button on a repeated mouse press only", () => {
+    renderPage(ordinaryQuizOf());
+    const [button] = copies();
+
+    // fireEvent answers false when the default action, here the focus, was prevented.
+    expect(fireEvent.mouseDown(button, { detail: 1 })).toBe(true);
+    expect(fireEvent.mouseDown(button, { detail: 2 })).toBe(false);
+  });
 });
