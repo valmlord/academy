@@ -1641,8 +1641,8 @@ dialog.dialog[data-size="lg"] { width: min(56rem, calc(100vw - var(--space-8)));
 .quiz-prompt { display: flex; flex-direction: column; gap: var(--space-1); }
 .quiz-prompt > .prose { max-width: none; font-size: var(--text-lg); line-height: var(--text-lg-line); }
 .icon-note > .icon { margin-top: var(--space-0-5); }
-/* Plain rows: 24px targets, 26px apart. The control alone shows the choice; a checked answer is marked at its end by
-   an icon, a colour and hidden words. */
+/* Plain rows: 24px targets, 26px apart. The control alone shows the choice; a mark (quiz.md "Verdict") is
+   an icon at the end of the row, a colour and hidden words. */
 .choice-group[data-variant="plain"] { gap: var(--space-0-5); width: 100%; }
 .choice-group[data-variant="plain"] > .choice { width: fit-content; max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; box-shadow: none; }
 .choice-group[data-variant="plain"] > .choice[data-verdict="right"] { color: var(--success); font-weight: 500; }

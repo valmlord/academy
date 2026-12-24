@@ -82,7 +82,9 @@ Notes only (texts and placement: F32 error and empty states, A764-12):
   and no counted one: "Платформа пока не проверяет ни один урок курса" there, the program without dots.
 - A module with no visible lesson: plain text with "Уроки модуля готовятся", no button.
 - Everything finished with a "Не пройден" lesson: the end Card reads "... завершены"; that module stays half.
-- Loading: `ia.md` LD1-LD5. Dark scheme: no change of structure.
+- Loading: `ia.md` LD1-LD5 and "Rules (#218)" row "loading": always two cards, seven Skeletons (three lines in the first
+  card, two in the second, two rows below), because the project is known only after the read. Dark scheme: no change of
+  structure.
 
 ## Interactions and keyboard
 
@@ -126,11 +128,13 @@ Data, shown as written in `course/`: course names, module and lesson titles, the
 
 - AC1: `main` holds in this order: h1 "Главная", the cards, "Программа обучения", "Замечания ментора".
 - AC2: Card 1 is first and Card 2 beside it from 768; each has its bar under it; the main action is Card 1, one link
-  that covers the card. With no project module there is no Card 2 and Card 1 has the full width.
-- AC3: Card 1 shows the module title, "Урок: <title>", the first outcome, and opens the next lesson of A218-2; all
-  counted lessons finished: the end Card with "Открыть курс", Card 2 stays.
-- AC4: Card 2 shows the module found by A764-11, its status by the rule of the dot, and opens its first unfinished
-  lesson (all finished: its first).
+  that covers the card. With no project module there is no Card 2 and Card 1 has the full width, once
+  the content is shown; the loading state always has two cards.
+- AC3: Card 1 shows the module title, "Урок: <title>", the first outcome, and opens the next lesson of A218-2 (until
+  valmlord/academy#810 the page takes list order in place of the newest learner activity); all counted lessons
+  finished: the end Card with "Открыть курс", Card 2 stays.
+- AC4: Card 2 shows the module found by A764-11, its status by the rule of the dot, and opens its first counted
+  lesson that is not finished (none: its first visible lesson).
 - AC5: the program is one block, open on load, with a group per course in list order; each module once, with one dot
   by A764-12 and the same state in its name; the project icon only on a project module.
 - AC6: a module opens a dialog with the columns "#", "Название", "Квиз", "Практика"; a missing step is an empty cell;
@@ -146,4 +150,4 @@ Data, shown as written in `course/`: course names, module and lesson titles, the
 
 ## Open questions
 
-None on this page; the four of A764 "Proposed" do not change it.
+None on this page; item 4 of A764 "Proposed", the only one still open, does not change it.

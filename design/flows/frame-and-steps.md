@@ -158,8 +158,9 @@ change to Q2 and the refinements below. Each decision has its reason.
   repeats it (questions 2 to Q, the exam's pre-send summary), and when question 1 is
   shown again ("Предыдущий вопрос", "Пройти заново", the navigator) the block returns as the learner left it,
   open or folded, within the page view. The lesson has no check bar and no Проверки. Because
-  `task.md` holds what the learner must read before the first send: the attempts rules in every such
-  lesson, and in the mock exams 09/01 and 09/02 the timer, writing every answer down in the first attempt,
+  `task.md` holds what the learner must read before the first answer: the pass threshold and
+  what the lesson says of attempts (an ordinary quiz: "число попыток не ограничено"; a mock exam: its limit) in
+  every such lesson, and in the mock exams 09/01 and 09/02 the timer, writing every answer down in the first attempt,
   marking guesses with a star and that only the first attempt signals readiness, and in the 03/04
   grounding drill which lessons to re-read first (#526 research, Stepan's decision of 2026-12-22, which replaces Q14's
   closed disclosure); closed, it would be skipped. Collapsible, because on a second attempt the learner has
@@ -732,7 +733,7 @@ page's acceptance notes.
 
 From #536, two frame-page cases stay notes-only, because both pages are at the cap: my-courses, a course
 that cannot be read (F31 error states); dashboard, loading (`ia.md` "Rules (#218)" row "loading", seven
-`aria-hidden` Skeletons as #334 shipped them).
+`aria-hidden` Skeletons: two cards and two rows).
 
 Notes-only cases, for the acceptance notes (as of #525; from #764 each page's acceptance notes list its own): session expired (F2), idle warning (F10; on all three step
 pages, F36 time limits), the idle stop line with "Открыть практику" (theory and quiz steps, F36 time

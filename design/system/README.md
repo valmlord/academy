@@ -289,7 +289,7 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 | Button | `.button` | all | default, secondary, outline, ghost, link, destructive; sizes default, sm, icon, icon-sm (#764: header, dialogs); `data-verdict="right"` / `"wrong"` (#764, the checked quiz answer: `success` / `destructive` fill); `aria-disabled` + `.disabled-reason` (R1), cursor `not-allowed`; busy: `aria-busy` plus `aria-disabled` with Spinner, the busy label is the reason (R1), cursor `progress` |
 | Card | `.card`, `.card-header`, `.card-title`, `.card-description`, `.card-footer` | sign-in, sign-up, reset-password, account (from #525 the sections "Профиль", "Пароль", "Выход и удаление") | one |
 | Field, Label, Input | `.field`, `.label`, `.input`, `.field-description`, `.field-error` | sign-in, sign-up, reset-password, account; lesson, Квиз (`.field-description` and `.field-error` in the question block; `.field-description` also for the quiz rules note in `.quiz-intro`) | default, `aria-invalid="true"` |
-| RadioGroup | `.choice-group` (`role="radiogroup"`), `label.choice`, `input.radio`, `.choice-text` | lesson, Квиз (from #36; option cards from #517) | option card: unchecked, hover, checked (`:has(:checked)`), focused (ring on the card), locked (`aria-disabled="true"` on the group and every option: no hover, cursor `not-allowed`). Plain rows (#764, ordinary quiz): `.choice-group[data-variant="plain"]`, 24px rows 26px apart, no card; a checked option takes `data-verdict` on the label, an icon and hidden words. App: `ui/radio-group.tsx` (option cards) |
+| RadioGroup | `.choice-group` (`role="radiogroup"`), `label.choice`, `input.radio`, `.choice-text` | lesson, Квиз (from #36; option cards from #517) | option card: unchecked, hover, checked (`:has(:checked)`), focused (ring on the card), locked (`aria-disabled="true"` on the group and every option: no hover, cursor `not-allowed`). Plain rows (#764, ordinary quiz): `.choice-group[data-variant="plain"]`, 24px rows 26px apart, no card; a marked option takes `data-verdict` on the label, an icon and hidden words; which options are marked: `quiz.md` "Ordinary mode (#525)", Verdict (none after a wrong answer to a question with several right options). App: `ui/radio-group.tsx` (option cards) |
 | Checkbox | `.choice-group` (`role="group"`), `label.choice`, `input.checkbox`, `.choice-text` | lesson, Квиз (from #36) | as RadioGroup. App: `ui/checkbox.tsx` |
 | Alert | `.alert`, `.alert-title`, `.alert-description`, `.alert-actions`, `.alert-links` | all | default, destructive, warning (custom: border in `warning`, words in `foreground`; for the prerequisite alert F6.2 and the "server did not answer" messages of sign-in and account; the API key note is an `.env-status-note`). A message that takes focus instead of a live region (sign-in and account, R2; in exam mode the quiz result block, error summary and send error; the result of an ordinary quiz is `.quiz-result`, not an Alert) is `<div class="alert" role="group" tabindex="-1" aria-labelledby="<title id>" [aria-describedby="<description ids>"]>`: a name on a `div` without a role is not exposed. A load error whose failed retry focuses its title (`ia.md` R2 page-level retry table: the dashboard course error, the lesson text load error, the quiz load error) keeps the plain Alert (no role, no tabindex on the Alert) and makes its title a heading, `h1`-`h3` by its place, with `class="alert-title text-sm"` and `tabindex="-1"`, as the catalog course error. Every part after the leading icon sits in the text column, however many `p.alert-description` lines follow (the app's `col-start-2`, `ui/alert.tsx:47`, `:58`). `.alert-links`: a `ul role="list"` after the title, each entry at least `--hit-min` tall. The quiz error summary (exam mode, in the pre-send summary) uses link Buttons (`li > .button[data-variant="link"]`), because the question they open is rendered only after the press; such an entry wraps (`white-space: normal`, start-aligned) instead of widening the Alert, and a list of such entries flows into rows (`space-1` by `space-4`, as `.quiz-summary-list`) |
 | DropdownMenu | `.dropdown`, `.dropdown-menu`, `.dropdown-item`, `.dropdown-item-reason`, `.dropdown-check`, `.dropdown-label`, `.dropdown-separator` | top bar, lesson | item (`button`), link item (`a.dropdown-item`, for an item that navigates: "Выйти"; no underline), checkbox item, `aria-disabled` item with a reason line (`.dropdown-item-reason` is `aria-hidden="true"` with an `id`, tied to the item by `aria-describedby` only, so the name is the label alone). The user menu is named by its trigger (`aria-labelledby="<trigger id>"`, the email), never by an `aria-label`. A menu owns only items, groups and separators, so a `.dropdown-label` is `role="presentation"` with an `id` and names a `<div role="group" aria-labelledby="<label id>">` wrapping the label, the separator and the items it heads |
@@ -313,7 +313,7 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 | Table (#525) | `.table-container`, `table.table` (`thead`, `tbody`, `th scope="col"`, `td`) | my-courses; the module dialog (`.lesson-table`, #764: 46px rows, centred dots, the caption "Уроки"; `span.lesson-number` holds the number and the arrow of the current or next lesson) | my-courses: Upstream kept: the scrolling container, `w-full text-sm`, row rules `border-b` (none on the last row), head `h-10 px-2 text-left align-middle font-medium text-foreground` (`px-3` here, as the cells). Changed: no `whitespace-nowrap` on `th`/`td`, so a long course name wraps instead of widening the page at 320px (WCAG 1.4.10); cells `py-4 px-3` instead of `p-2`, the airy rows #525 asks for; no row `hover:bg-muted/50`, because a row is not a target, only its course link is |
 | none: custom sidebar `nav` (#525, #764) | `nav.sidebar` > `.sidebar-body` > `p.sidebar-title` and a `ul.nav-list` of `a.nav-link`; the "Меню" Sheet uses the same list, with `p.nav-label` as the heading line of "Все курсы" | dashboard, my-courses, catalog, account, not-found (from `SIDEBAR_BREAKPOINT`) | one. Not shadcn Sidebar: its provider binds Ctrl+B, which the agent CLI uses in the terminal, and brings a collapse state nobody designed |
 | none: rail `nav` "Навигация по модулю" (#764) | `nav.rail`, `.rail-body`, `.rail-next`, `.rail-row` (`.rail-row-text`, `.rail-row-title`, `.rail-row-note`, `.rail-check`), `.rail-progress`, `.rail-own`, `.rail-reason`, `.rail-toc`; `.rail-slot` below `RAIL_BREAKPOINT` | lesson-theory, lesson-quiz, lesson-practice | a composition of Button, Progress and Collapsible; shadcn has no rail |
-| Dialog (#764) | `dialog.dialog` (`data-size="lg"`), `.dialog-header`, `.dialog-title`, `.dialog-close`, `.dialog-body`, `.dialog-link`, `.dialog-notice`, `.dialog-text` | module dialog: dashboard, catalog, the three step pages; theory dialog: lesson-quiz, lesson-practice | module 42rem, `space-10` from the top, sized by its table; theory 56rem, nearly window high. Changed: "Закрыть" as in the Sheet |
+| Dialog (#764) | `dialog.dialog` (`data-size="lg"`), `.dialog-header`, `.dialog-title`, `.dialog-close`, `.dialog-body`, `.dialog-link`, `.dialog-notice`, `.dialog-text` | module dialog: dashboard, catalog, the three step pages; theory dialog: lesson-quiz, lesson-practice | module 42rem, `space-10` from the top, sized by its table; theory 56rem, nearly window high. Changed: "Закрыть" is a ghost icon Button (`icon-sm`), as in the Sheet by its look. Its place in the DOM differs: in the module dialog between the title and the table (A764-4), in the theory dialog last (A764-5) |
 | Popover (#764) | `.popover`, a trigger with `data-popover`; `dl.key-list` in it (keys in `dt`, the action in `dd`) | lesson-practice ("Клавиши") | one, not modal |
 | none: dot (#764) | `.dot[data-fill="empty"\|"half"\|"full"\|"crossed"]`, `.dot-link` | dashboard, catalog, the module dialog | module: empty, half, full; step: empty, full; crossed only for a closed practice check or a closed exam (an ordinary quiz never closes). `aria-hidden`, the words beside it. Custom: shadcn has no status dot and a `.status-icon` is too heavy for a column of them |
 | none: toolbar, file tree, editor look (#764) | `.workspace-tools`, `.tree-tools`, `.tool-button`; `.files-body` (tools, field and tree, the part that moves into the Sheet "Файлы"), `.tree`, `.tree-row`, `.tree-field`, `.tree-empty` (one muted line in place of the tree: no files, or no environment yet); `.code-editor`, `.code-editor-gutter`, `.code-editor-text`, `.unsaved-mark` | lesson-practice | custom: shadcn has no toolbar, tree or editor. The WAI-ARIA toolbar and tree patterns; the prototype's editor is a textarea |
@@ -806,7 +806,8 @@ writes h4 where the page has its h1.
   `.question-progress` (heading and bar, no card), `.quiz-prompt` (hint line, prompt), plain options, "Проверить",
   `.explanation`. The question is an h2 under the page's h1 and the group is named by the prompt. After the check the
   same button carries the verdict and goes on. `.quiz-result` (`role="group"`, `tabindex="-1"`, an h2 and one line) replaces
-  the question and is the only place with the threshold: no rules line, no attempts left. After a pass the review follows
+  the question and is the only place where the page itself names the threshold (on a quiz-only lesson `task.md` in
+  `.task-block` names it too): no rules line, no attempts left. After a pass the review follows
   ("Exam screen" below, "Review options"). "Пройти заново" is always active. Exam mode ("Exam screen" below) keeps its
   limit, its closing and its rules text.
 - Practice: `.app[data-shell="step"][data-layout="workspace"]`. From 64rem one window high and `.workspace` is a grid:
@@ -827,7 +828,8 @@ writes h4 where the page has its h1.
 - "Задание" on the quiz step (A525-17): `div.task-block` > h2 with the Collapsible trigger, open on load, and
   `.prose.task-block-body`; its headings start at h3.
 - The idle warning and stop line stand in the page-status container of "Уведомления"; while the theory dialog is open,
-  in its `.dialog-notice`.
+  `.dialog-notice` shows a visible copy, which is not announced: the warning with "Продолжить работу", and over the
+  quiz step the stop text without the link (A764-5).
 - `.account-form` (`space-4` stack, a rule between two forms) and `.delete-field` are the account page's.
 
 ### Exam screen (#517)
@@ -1093,9 +1095,10 @@ All behaviour is delegated on `document`; no per-page script is needed.
 - **Quiz (#764).** `[data-quiz]` with `data-need` (K), `data-quiz-views="right:1=b! wrong:1=a! question:1"` (per state:
   question number, `=` chosen values separated by commas, `!` checked), `data-passed-state`, `data-failed-state`,
   `data-passed-focus`, `data-failed-focus`; one `[data-quiz-status]`; each `[data-quiz-question]` has `data-answer`
-  (values separated by spaces), a `[data-quiz-check]` and a hidden `[data-quiz-explanation]`. "Пройти заново" is
-  `data-goto-state="question"` with `data-focus`: `question:1` is question 1 with nothing chosen (the view of a state not
-  in the list too), so it starts over mid-attempt, during a check and after a pass.
+  (values separated by spaces), a `[data-quiz-check]` and a hidden `[data-quiz-explanation]`. A wrong answer to a
+  question with checkboxes marks no option; the question and the button still get `data-verdict="wrong"`. "Пройти
+  заново" is `data-goto-state="question"` with `data-focus`: `question:1` is question 1 with nothing chosen (the view
+  of a state not in the list too), so it starts over mid-attempt, during a check and after a pass.
 
 - **Theme.** `<button data-theme-toggle aria-pressed="false">` toggles `.dark` on `<html>` and sets
   `aria-pressed` on every theme toggle of the page to match (the header's "Тёмное оформление"). `<html
@@ -1111,10 +1114,12 @@ All behaviour is delegated on `document`; no per-page script is needed.
 - **Live containers (R2).** Put each container in the page once, empty, with `data-live-key="<key>"`,
   its `role` and an explicit `aria-live` matching it (`polite` with `role="status"`, `assertive` with
   `role="alert"`), because a modal menu or dialog's `hideOthers` spares only `[aria-live]` nodes (`ia.md`
-  R2); content placed in it carries no live role of its own (an Alert there has no `role`). Its content per state comes from `<template data-live-source="<key>"
-  data-state="<names>">`; the container is never removed, only its children are replaced. Initial content:
-  a container may hold children with `data-state` in the page markup (the nothing-to-run states of the check
-  status line, A69-6); on the first render the children whose `data-state` lists the loaded state stay and no
+  R2); content placed in it carries no live role of its own (an Alert there has no `role`). One
+  exception: `.dialog-notice` has the key only to be filled, with no `role` and no `aria-live`, because the page's
+  container announces the same text (A764-5). A container's content per state comes from
+  `<template data-live-source="<key>" data-state="<names>">`; the container is never removed, only its
+  children are replaced. Initial content: a container may hold children with `data-state` in the page markup (the
+  nothing-to-run states of the check status line, A69-6); on the first render the children whose `data-state` lists the loaded state stay and no
   template is applied, so the text is there before any script runs and is not announced; the other children
   are removed. Every later state takes the container's content from its templates, so such a state also needs
   a template for arrival by a transition. Notifications
