@@ -11,8 +11,6 @@ export interface CourseErrorProps {
   successTargetId: string;
   /** The pathnames the page redirects to once the course reads again (RetryButton's hand-over). */
   redirectPathnames?: readonly string[];
-  /** The h1 text; the course read error by default. */
-  title?: string;
 }
 
 // design/pages/catalog `#state-course-error` and the lesson page's course error: a static destructive Alert (its
@@ -21,14 +19,13 @@ export interface CourseErrorProps {
 export function CourseError({
   successTargetId,
   redirectPathnames,
-  title = courseErrorTitle,
 }: CourseErrorProps): ReactElement {
   return (
     <Alert variant="destructive" role={undefined}>
       <CircleXIcon aria-hidden />
       <AlertTitle>
         <h1 id={COURSE_ERROR_TITLE_ID} tabIndex={-1} className="text-sm font-semibold">
-          {title}
+          {courseErrorTitle}
         </h1>
       </AlertTitle>
       <div className="col-start-2 mt-2">

@@ -2,24 +2,13 @@
 
 import { cn } from "cn";
 import { type ReactElement, useEffect, useRef } from "react";
-import { FocusOnMount } from "@/components/focus-on-mount";
-import { RetryButton } from "@/components/retry-button";
 import { StatusIcon } from "@/components/status-icon";
-import { Alert, AlertTitle } from "@/components/ui/alert";
 import {
   progressIndicatorClassName,
   progressTrackClassName,
 } from "@/components/ui/progress-styles";
-import {
-  lastAttemptNote,
-  quizAnsweredLine,
-  quizAttemptLine,
-  quizLoadErrorTitle,
-  quizRequiredLine,
-} from "@/lib/copy";
-import type { QuizMode } from "@/lib/quiz/mode";
+import { lastAttemptNote, quizAnsweredLine, quizAttemptLine, quizRequiredLine } from "@/lib/copy";
 import type { QuizView } from "@/lib/quiz/view";
-import { OrdinaryQuestionCard } from "./ordinary-question-card";
 import { answeredCount, isNavigatorShown } from "./quiz-derive";
 import { QuizNavigator } from "./quiz-navigator";
 import { QUIZ_QUESTION_VIEW_ID, QuizQuestionView } from "./quiz-question-view";
@@ -29,22 +18,17 @@ import { QUIZ_SUMMARY_VIEW_ID, QuizSummaryView } from "./quiz-summary-view";
 import { focusBelowStrip, focusHeading } from "./reveal";
 import type { QuizFocusTarget, QuizSession } from "./use-quiz-session";
 
-// The quiz of the quiz step (design/pages/lesson-quiz, quiz.md "Quiz panel, in DOM order"): the
-// check title and, while the quiz is open, its header and the quiz rules note the caller passes;
-// then by mode (A525-6) the ordinary question card, with the result block above it on question Q's
-// view only, or the exam screen (strip, result block, one view, the navigator stacked under it);
-// once passed or closed the result block and the review. No named region but the exam summary's
-// own.
+// The exam on the quiz step (design/pages/lesson-quiz, quiz.md "Quiz panel, in DOM order"): the check
+// title and, while the exam is open, its header and the rules note the caller passes; then the exam
+// screen (strip, result block, one view, the navigator stacked under it); once passed or closed the
+// result block and the review. No named region but the summary's own.
 
-/** The check title: the success target of the load error's retry. */
-export const QUIZ_HEADING_ID = "quiz-heading";
-const LOAD_ERROR_TITLE_ID = "quiz-load-error-title";
+const QUIZ_HEADING_ID = "quiz-heading";
 
 export interface QuizPanelProps {
   /** The quiz check's title, the panel heading. */
   title: string;
   session: QuizSession;
-  mode: QuizMode;
   /**
    * The quiz rules note under the header (design/flows/quiz.md "Quiz rules note"); null on every
    * view that shows none. Static text, read in order: no live region, no `aria-describedby`.
@@ -52,7 +36,7 @@ export interface QuizPanelProps {
   rulesNote: string | null;
 }
 
-export function QuizPanel({ title, session, mode, rulesNote }: QuizPanelProps): ReactElement {
+export function QuizPanel({ title, session, rulesNote }: QuizPanelProps): ReactElement {
   const view = session.view;
   const rootRef = useRef<HTMLDivElement>(null);
   // Counts focus requests, so a request made before this mount is not taken: focus stays where the
@@ -72,54 +56,13 @@ export function QuizPanel({ title, session, mode, rulesNote }: QuizPanelProps): 
         <h2 id={QUIZ_HEADING_ID} tabIndex={-1} className="text-xl font-semibold">
           {title}
         </h2>
-        {view?.state === "open" ? <QuizHeader view={view} /> : null}
-        {view?.state === "open" && rulesNote !== null ? (
+        {view.state === "open" ? <QuizHeader view={view} /> : null}
+        {view.state === "open" && rulesNote !== null ? (
           <p className="text-sm text-muted-foreground">{rulesNote}</p>
         ) : null}
       </div>
-      {view === null ? <QuizLoadError /> : <FocusOnMount id={QUIZ_HEADING_ID} />}
-      {view === null ? null : mode === "exam" ? (
-        <ExamBody view={view} session={session} />
-      ) : (
-        <OrdinaryBody view={view} session={session} />
-      )}
+      <ExamBody view={view} session={session} />
     </div>
-  );
-}
-
-/**
- * Whether the result block shows with the view on screen, so the step end's "Далее" follows it
- * (A525-10).
- */
-export function isQuizResultShown(session: QuizSession, mode: QuizMode): boolean {
-  const view = session.view;
-  if (view === null) return false;
-  if (view.state !== "open") return true;
-  if (mode === "exam") return false;
-  const isLastShown =
-    session.shown.kind === "question" && session.shown.index === view.questions.length - 1;
-  return isLastShown && (view.lastCorrectCount !== null || session.isRefused);
-}
-
-// ia.md R2 page-level retry: a plain Alert whose title is a heading; a retry that fails again
-// focuses it, one that loads the quiz focuses the check title.
-function QuizLoadError(): ReactElement {
-  return (
-    <Alert variant="destructive" role={undefined}>
-      <StatusIcon kind="destructive" />
-      <AlertTitle>
-        <h3 id={LOAD_ERROR_TITLE_ID} tabIndex={-1} className="text-sm">
-          {quizLoadErrorTitle}
-        </h3>
-      </AlertTitle>
-      <div className="mt-2 flex flex-wrap gap-2 group-has-[>svg]/alert:col-start-2">
-        <RetryButton
-          successTargetId={QUIZ_HEADING_ID}
-          errorTargetId={LOAD_ERROR_TITLE_ID}
-          describedById={LOAD_ERROR_TITLE_ID}
-        />
-      </div>
-    </Alert>
   );
 }
 
@@ -139,17 +82,6 @@ function QuizHeader({ view }: { view: QuizView }): ReactElement {
   );
 }
 
-function Result({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
-  return (
-    <QuizResult
-      view={view}
-      isRefused={session.isRefused}
-      isLocked={session.status === "sending"}
-      onRetry={() => session.showQuestion(0, "heading")}
-    />
-  );
-}
-
 function Review({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
   return (
     <QuizReview
@@ -158,24 +90,6 @@ function Review({ view, session }: { view: QuizView; session: QuizSession }): Re
       mode={session.reviewMode}
       onModeChange={session.setReviewMode}
     />
-  );
-}
-
-function OrdinaryBody({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
-  if (view.state !== "open") {
-    return (
-      <div className="flex flex-col gap-6">
-        <Result view={view} session={session} />
-        <Review view={view} session={session} />
-      </div>
-    );
-  }
-  const index = session.shown.kind === "question" ? session.shown.index : 0;
-  return (
-    <>
-      {index === view.questions.length - 1 ? <Result view={view} session={session} /> : null}
-      <OrdinaryQuestionCard view={view} session={session} index={index} />
-    </>
   );
 }
 
@@ -192,7 +106,7 @@ function ExamBody({ view, session }: { view: QuizView; session: QuizSession }): 
             total={view.questions.length}
           />
         ) : null}
-        <Result view={view} session={session} />
+        <QuizResult view={view} isRefused={session.isRefused} />
         {isOpen ? (
           <OpenView view={view} session={session} />
         ) : (

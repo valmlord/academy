@@ -27,6 +27,7 @@ import {
   historyHeading,
   historyRemovedCheckNote,
   lastAttemptNote,
+  openQuizLabel,
   openResultsLabel,
   passedThenRunnerErrorNote,
   quizScoreCorrectPart,
@@ -225,6 +226,7 @@ function renderPage({
           readId={id}
           gapMs={150}
           reconnectAttempts={RECONNECT_ATTEMPTS}
+          quizHref={null}
           refreshPage={() => undefined}
         />
       }
@@ -730,6 +732,20 @@ describe("the check rows", () => {
     if (answer.kind === "refused") await answerRead(page, { kind: "failed" });
 
     expect(rowsHtml(), "after the answer").toBe(before);
+  });
+
+  it.each([
+    { state: "passed", fields: { hasPassed: true } },
+    { state: "closed", fields: { failedCount: 3, isClosed: true } },
+  ])("CW-quiz-done links the $state quiz row to the quiz step", ({ fields }) => {
+    const quizHref = "/courses/course/lessons/lesson/quiz";
+    const checks = [checkOf("quiz", { kind: "quiz", attemptLimit: 3, ...fields })];
+    renderPage({ initial: withChecks(idleState(), checks), initialTab: "checks", quizHref });
+
+    fireEvent.click(row("quiz"));
+
+    const link = within(panelOf(row("quiz"))).getByRole("link", { name: openQuizLabel });
+    expect(link).toHaveAttribute("href", quizHref);
   });
 
   it("CW-quiz links the take-quiz action of an open quiz row to the quiz step", () => {

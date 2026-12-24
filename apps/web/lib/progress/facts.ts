@@ -1,5 +1,6 @@
 import { attempts, CHECK_KINDS, checkClosures, checkResults, type Database } from "@academy/db";
 import { and, asc, eq } from "drizzle-orm";
+import { QuizRecordDetails } from "../quiz/record";
 import type { AttemptFact, ClosureFact, IncludedCheck, LessonFacts, ResultFact } from "./rules";
 import type { CheckKind } from "./shipped-kinds";
 
@@ -69,6 +70,12 @@ function checkKindOf(value: unknown, row: string, column: string): CheckKind {
   return value;
 }
 
+function quizQuestionCountOf(checkKind: CheckKind, details: unknown): number | null {
+  if (checkKind !== "quiz") return null;
+  const parsed = QuizRecordDetails.safeParse(details);
+  return parsed.success ? parsed.data.questionCount : null;
+}
+
 export function includedChecks(
   attemptId: string,
   ids: readonly string[],
@@ -135,16 +142,17 @@ export async function loadLessonFacts(
         includedChecks: includedChecks(row.id, row.includedCheckIds, row.includedCheckKinds),
       }),
     ),
-    results: resultRows.map(
-      ({ result, attemptStartedAt }): ResultFact => ({
+    results: resultRows.map(({ result, attemptStartedAt }): ResultFact => {
+      const checkKind = checkKindOf(
+        result.checkKind,
+        `result ${result.attemptId}/${result.checkId}`,
+        "check_results.check_kind",
+      );
+      return {
         attemptId: result.attemptId,
         attemptStartedAt,
         checkId: result.checkId,
-        checkKind: checkKindOf(
-          result.checkKind,
-          `result ${result.attemptId}/${result.checkId}`,
-          "check_results.check_kind",
-        ),
+        checkKind,
         status: result.status,
         isFormatError: result.isFormatError,
         isBudgetExhausted: result.isBudgetExhausted,
@@ -152,8 +160,9 @@ export async function loadLessonFacts(
         rawError: result.rawError,
         costUsd: result.costUsd,
         finishedAt: result.createdAt,
-      }),
-    ),
+        quizQuestionCount: quizQuestionCountOf(checkKind, result.details),
+      };
+    }),
     closures: closureRows.map(
       (row): ClosureFact => ({
         checkId: row.checkId,

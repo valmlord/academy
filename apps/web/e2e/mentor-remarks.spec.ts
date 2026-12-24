@@ -45,8 +45,7 @@ interface RemarkLesson {
 }
 
 const course = await repoCourse();
-// Practice with no quiz, so no learner's quiz state closes the step the deep link opens, and not the bug-hunt
-// lesson, which no other spec that writes to a workspace may share.
+// Practice with no quiz, and not the bug-hunt lesson, which no other spec that writes to a workspace may share.
 const remarkLessons: RemarkLesson[] = [];
 for (const lesson of await repoLessons()) {
   if (!isAlwaysOpenPractice(lesson) || lesson.view.id === BUG_HUNT_LESSON_ID) continue;

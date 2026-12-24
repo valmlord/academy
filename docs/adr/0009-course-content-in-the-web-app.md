@@ -294,3 +294,7 @@ section 0 of the #30 design (PR #85), working notes that are not published.
     `starter/`".
   - Consequences: the bullet on `quiz.yaml` answers ending "until then the allowlist keeps them out" is
     replaced by "#36 added `quiz.yaml` to the allowlist and strips the answers and explanations on the server."
+- #782 (Accepted, Stepan 2026-12-24). In the #36 bullet, "its correct answers and explanations only after that quiz is passed
+  or closed" holds for quizzes of more than 12 questions. For a shorter quiz the server sends the explanation of a
+  question once the learner has answered it right in the open attempt, and all correct answers and explanations with
+  the result of a passed attempt. The text above stays; the text here wins.

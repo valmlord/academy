@@ -337,6 +337,22 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
     });
   });
 
+  it.each([
+    "attempts_pkey",
+    "quiz_open_attempts_check_id_check",
+    "quiz_open_attempts_lesson_progress_fk",
+    "quiz_open_attempts_pkey",
+    "quiz_open_attempts_quiz_hash_check",
+  ])("U-log-1 names %s, which a quiz writer can hit", (constraint) => {
+    const failure = classifyFailure(queryError(constraint));
+    const line = formatCheckRunLogLine({ event: "listener-failed", ...failure });
+
+    expect(failure.constraint).toBe(constraint);
+    expect(line).toBe(
+      `web: check run listener-failed failure=unique-violation constraint=${constraint}`,
+    );
+  });
+
   it("U-log-2 classifies a value with no code as other with no constraint", () => {
     const values: unknown[] = [new Error(MARKER), MARKER, null];
 

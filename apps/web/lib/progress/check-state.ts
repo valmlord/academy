@@ -8,8 +8,6 @@ import {
 } from "@academy/db";
 import type { Check, Lesson } from "@academy/lesson-schema/schema";
 import { and, eq } from "drizzle-orm";
-import { hasPracticeGate, isPracticeLocked } from "../lesson-steps/gate";
-import { lessonSteps } from "../lesson-steps/steps";
 import { readQuizCounts } from "../quiz/record";
 import { type AttemptHistoryView, toAttemptHistory } from "./attempt-history";
 import {
@@ -110,11 +108,6 @@ export interface CheckStateView {
   latestFinishedAttempt: LatestFinishedAttemptView | null;
   runningAttempt: AttemptView | null;
   /**
-   * ADR-0015 2(d): some attempt of the lesson, of any status, included a check of a kind other than
-   * quiz. An attempt with no included check does not count, although `isRunAttempt` calls it a run.
-   */
-  hasPracticeAttempt: boolean;
-  /**
    * The newest finished attempt record of any kind, a run or a quiz send, by finished_at then id; the
    * attempt history's baseline (progress.md F19 Loading). Null when none has finished.
    */
@@ -180,14 +173,6 @@ export function toAttemptView(
   };
 }
 
-export function hasPracticeAttemptIn(
-  attempts: readonly Pick<AttemptFact, "includedChecks">[],
-): boolean {
-  return attempts.some((attempt) =>
-    attempt.includedChecks.some((included) => included.checkKind !== "quiz"),
-  );
-}
-
 /**
  * Among the finished attempts, the greatest finishedAt, ties by the greater id. No status filter: the
  * DB check attempts_finished_check makes "finishedAt not null" and "not running" the same set.
@@ -212,7 +197,6 @@ export function toCheckStateView(
   evaluation: LessonEvaluation,
   stored: LessonProgressStatus | null,
   runningAttempt: AttemptView | null,
-  hasPracticeAttempt: boolean,
   latestAttemptRecordId: string | null,
 ): CheckStateView {
   const evaluated = new Map(evaluation.checks.map((check) => [check.checkId, check]));
@@ -258,7 +242,6 @@ export function toCheckStateView(
             errorCheckCount: latest.errorCheckCount,
           },
     runningAttempt,
-    hasPracticeAttempt,
     latestAttemptRecordId,
   };
 }
@@ -338,45 +321,6 @@ async function readSnapshot(
   return db.transaction((tx) => loadSnapshot(tx, target, shippedKinds), SNAPSHOT_TRANSACTION);
 }
 
-export interface PracticeGateInput {
-  lesson: Lesson;
-  shippedKinds: ReadonlySet<CheckKind>;
-  stored: LessonProgressStatus | null;
-  attempts: readonly AttemptFact[];
-  evaluation: LessonEvaluation;
-}
-
-/** ADR-0015 item 2 over one learner's stored facts; the run start and readPracticeLocked use it. */
-export function isPracticeLockedBy(input: PracticeGateInput): boolean {
-  return isPracticeLocked(lessonSteps(input.lesson, input.shippedKinds), {
-    checks: input.evaluation.checks,
-    outcome: storedOutcome(input.stored),
-    hasPracticeAttempt: hasPracticeAttemptIn(input.attempts),
-  });
-}
-
-/**
- * Reads the facts in one read-only REPEATABLE READ snapshot and derives the gate. A lesson without
- * a gate answers before any query. Rejects on a database error or a StoredFactError; the caller
- * decides.
- */
-export async function readPracticeLocked(
-  db: Database,
-  target: OutcomeTarget,
-  deps: Pick<ReadDeps, "shippedKinds"> = {},
-): Promise<boolean> {
-  const shippedKinds = deps.shippedKinds ?? SHIPPED_CHECK_KINDS;
-  if (!hasPracticeGate(lessonSteps(target.lesson, shippedKinds))) return false;
-  const { stored, facts, evaluation } = await readSnapshot(db, target, shippedKinds);
-  return isPracticeLockedBy({
-    lesson: target.lesson,
-    shippedKinds,
-    stored,
-    attempts: facts.attempts,
-    evaluation,
-  });
-}
-
 /**
  * The port is read before the snapshot opens: a check that ended before the port read leaves the port
  * only after its row committed, so the snapshot has the row. The running attempt's id comes from a query
@@ -407,7 +351,6 @@ export async function readCheckState(
     evaluation,
     stored,
     runningAttempt,
-    hasPracticeAttemptIn(facts.attempts),
     latestAttemptRecordIdOf(facts.attempts),
   );
 }

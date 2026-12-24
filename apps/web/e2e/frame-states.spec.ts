@@ -113,7 +113,7 @@ const STAGED = `${COURSE_DIR}/${STAGED_ID}`;
 const STAGED_MODULE_DIR = "00-planned-module";
 const STAGED_FILES = ["course.yaml", `${STAGED_MODULE_DIR}/module.yaml`];
 
-// Practice and no quiz, so a failed check-state read shows the checks tab's error, not the quiz gate's step error.
+// A practice step's checks tab, where a failed check-state read shows its error.
 const CHECKS_TAB_PATH = `${pathOf(await firstPracticeLesson())}?tab=checks`;
 // One environment start, one action wait after each of the two retry presses, and the default 30 s for sign-up,
 // hide, load, restore and hydration: 120 + 2 x 15 + 30 = 180 s.
@@ -424,11 +424,10 @@ test.describe("remarks error", () => {
 });
 
 // The check-state read fails (#491, lesson AC113): progress-read-fault.ts renames attempts, so the checks tab of a
-// practice step with no quiz shows its error Alert, where a quiz would make the gate show the step error instead.
-// CSE-3 adds `attempt` (#662, attempt deep link row 6). Not covered here: that the deep link's focus move is not made
-// again after a tab selection or a new view (checks-tab.test.tsx AD-3, AD-4), the retry guard while the panel is
-// hidden (unit tests), the 401 clauses (#458), the Alert kept while a retry runs, the check bar's no-timer clause and
-// the re-reads on visibility.
+// practice step shows its error Alert. CSE-3 adds `attempt` (#662, attempt deep link row 6). Not covered here: that
+// the deep link's focus move is not made again after a tab selection or a new view (checks-tab.test.tsx AD-3, AD-4),
+// the retry guard while the panel is hidden (unit tests), the 401 clauses (#458), the Alert kept while a retry runs,
+// the check bar's no-timer clause and the re-reads on visibility.
 test.describe("check-state error", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

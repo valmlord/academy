@@ -1,10 +1,11 @@
 import type { AttemptStatus, CheckResultStatus, LessonProgressStatus } from "@academy/db";
 import type { Check, Lesson } from "@academy/lesson-schema/schema";
+import { quizModeOf } from "../quiz/mode";
 import { CHECK_KIND_TRAITS, type CheckKind, SHIPPED_CHECK_KINDS } from "./shipped-kinds";
 
 // The counting rules of ADR-0007 as amended by #101 (rules 1-8), in one pure module: the outcome
 // writer, the check-state reads, the dashboard view and #34's start, result commit and finish all call
-// it, so no rule is implemented twice. Type-only imports, no I/O and no clock.
+// it, so no rule is implemented twice. Pure: no I/O and no clock.
 
 export interface IncludedCheck {
   checkId: string;
@@ -33,6 +34,8 @@ export interface ResultFact {
   costUsd: string | null;
   /** check_results.created_at: the check's end. */
   finishedAt: Date;
+  /** Null for every kind but quiz, for a missing row and for stored details that do not parse. */
+  quizQuestionCount: number | null;
 }
 
 export interface ClosureFact {
@@ -242,6 +245,7 @@ function resultsWithMissing(facts: LessonFacts): ResultFact[] {
         rawError: null,
         costUsd: null,
         finishedAt: attempt.finishedAt,
+        quizQuestionCount: null,
       });
     }
   }
@@ -273,6 +277,28 @@ interface CheckTally {
   hasPassed: boolean;
   failedCount: number;
   latestResult: ResultEvaluation | null;
+  /** The question count of the newest counted failure; null without one or when it records no count. */
+  newestFailureQuestionCount: number | null;
+}
+
+const EMPTY_TALLY: Readonly<CheckTally> = {
+  hasPassed: false,
+  failedCount: 0,
+  latestResult: null,
+  newestFailureQuestionCount: null,
+};
+
+/**
+ * Of the quizzes only an exam closes. The mode comes from the stored failure, so a status never
+ * depends on a readable quiz file. An unknown count leaves the quiz open: that costs one extra
+ * attempt, while wrongly closed would lock the learner out of the lesson.
+ */
+function isLimitInForce(kind: CheckKind, tally: CheckTally): boolean {
+  if (kind !== "quiz") {
+    return true;
+  }
+  const questionCount = tally.newestFailureQuestionCount;
+  return questionCount !== null && quizModeOf(questionCount) === "exam";
 }
 
 function evaluateCheck(
@@ -283,9 +309,11 @@ function evaluateCheck(
 ): CheckEvaluation {
   const isCounted = shippedKinds.has(check.kind);
   const { spendsTokens, isRun } = CHECK_KIND_TRAITS[check.kind];
-  const attemptLimit = check.attempts?.limit ?? null;
+  const hasLimitInForce = isLimitInForce(check.kind, tally);
+  const attemptLimit = hasLimitInForce ? (check.attempts?.limit ?? null) : null;
   const isClosed =
     !tally.hasPassed &&
+    hasLimitInForce &&
     (hasClosure || (attemptLimit !== null && tally.failedCount >= attemptLimit));
   return {
     checkId: check.id,
@@ -365,10 +393,7 @@ function summarizeLatestFinished(facts: LessonFacts): FinishedAttemptSummary | n
 export function evaluateLesson(facts: LessonFacts): LessonEvaluation {
   const currentKinds = new Map(facts.checks.map((check) => [check.id, check.kind]));
   const tallies = new Map<string, CheckTally>(
-    facts.checks.map((check) => [
-      check.id,
-      { hasPassed: false, failedCount: 0, latestResult: null },
-    ]),
+    facts.checks.map((check) => [check.id, { ...EMPTY_TALLY }]),
   );
   const results: ResultEvaluation[] = [];
   for (const result of resultsWithMissing(facts)) {
@@ -384,6 +409,7 @@ export function evaluateLesson(facts: LessonFacts): LessonEvaluation {
       tally.hasPassed = true;
     } else if (isCounted) {
       tally.failedCount += 1;
+      tally.newestFailureQuestionCount = result.quizQuestionCount;
     }
     const evaluation = toEvaluation(result, isCounted);
     tally.latestResult = evaluation;
@@ -394,7 +420,7 @@ export function evaluateLesson(facts: LessonFacts): LessonEvaluation {
     const hasClosure = facts.closures.some(
       (closure) => closure.checkId === check.id && closure.checkKind === check.kind,
     );
-    const tally = tallies.get(check.id) ?? { hasPassed: false, failedCount: 0, latestResult: null };
+    const tally = tallies.get(check.id) ?? EMPTY_TALLY;
     return evaluateCheck(check, tally, hasClosure, facts.shippedKinds);
   });
   const counted = checks.filter((check) => check.isCounted);

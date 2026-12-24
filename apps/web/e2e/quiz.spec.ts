@@ -1,47 +1,65 @@
+import { checkClosures, lessonProgress, users } from "@academy/db";
 import type { QuizFile } from "@academy/lesson-schema/schema";
 import { requiredCorrect } from "@academy/lesson-schema/schema";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { and, eq } from "drizzle-orm";
 import {
-  checkStatusWords,
   environmentRegionHeading,
   lessonInProgressLabel,
   lessonNotStartedLabel,
+  lessonPassedLabel,
   moduleNavigationLabel,
-  quizClosedTitle,
   quizNavItemLabel,
   quizNavigatorTitle,
   quizNextLabel,
-  quizPassedTitle,
+  quizPassedResultLine,
   quizPreviousLabel,
   quizQuestionHeading,
   quizRetryLabel,
   quizReviewSwitchLabel,
   quizReviewWrongLabel,
-  quizRulesAnswersSentence,
-  quizRulesClosesLessonSentence,
-  quizRulesScoreOnlySentence,
   quizScoreLine,
-  quizSendLabel,
-  quizSummaryHeading,
   railLessonStatusText,
+  stepNextLabel,
   taskBlockLabel,
 } from "../lib/copy";
 import { nodeCourseFs } from "../lib/course/node-fs";
 import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
+import type { QuizCheck } from "../lib/quiz/grade";
 import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { ACTION_TIMEOUT_MS } from "./check-run-page";
-import { REPO_COURSE_ROOT, repoCourse, repoCourses } from "./course";
-import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { REPO_COURSE_ROOT, type RepoLesson, repoCourse, repoCourses, repoLessons } from "./course";
+import {
+  createConfirmedUser,
+  type TestUser,
+  trackLoadFailures,
+  useOwnBucket,
+  waitForHydration,
+  withDatabase,
+} from "./fixtures";
 import { FragmentScanner, forbiddenFragments, fragmentsOf } from "./leak-fragments";
+import {
+  answerQuiz,
+  checkButton,
+  checkQuestion,
+  optionControls,
+  ordinaryHeading,
+  pressAsSecondClick,
+  restartButton,
+  rightPick,
+  wrongPick,
+} from "./ordinary-quiz-page";
+import { failQuizOnce } from "./quiz-pass";
+import { storePassedRun } from "./stored-run";
 
-// Quiz checks in the browser (#36 design 15, #521 design 11, #531, #563): Q1-Q4 and Q9 on the quiz
-// step of the course's first quiz lesson (ordinary mode), Q7 on the exam screen of a mock exam and
-// Q8 on the quiz step of a quiz-only lesson of seven-twenty. Each test signs up a fresh user,
-// because a quiz send writes progress that the seeded user's other specs must never see
-// (leak.spec.ts reads its pages). Creates users in the stack's database, so only on a disposable
-// stack. The design shots are step-shots.spec.ts.
+// Quiz checks in the browser: the PQ tests (#782) on the quiz step of the course's first quiz lesson, an
+// ordinary quiz checked question by question; Q7 on the exam screen of a mock exam and Q8 on the quiz step
+// of a quiz-only lesson of seven-twenty (#521 design 11, #531, #563). Each test signs up a fresh user,
+// because a checked quiz writes progress that the seeded user's other specs must never see (leak.spec.ts
+// reads its pages). Creates users in the stack's database, so only on a disposable stack. The design shots
+// are step-shots.spec.ts. CI requires every PQ test by its title prefix (.github/workflows/ci.yml).
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -51,7 +69,7 @@ const LESSON_ID = "intro-models-effort";
 interface QuizLesson {
   courseId: string;
   quiz: QuizFile;
-  checkId: string;
+  check: QuizCheck;
   required: number;
   /** The rail row's visible name: the lesson's number and title. */
   railName: string;
@@ -68,7 +86,7 @@ async function quizLesson(): Promise<QuizLesson> {
   return {
     courseId: course.id,
     quiz,
-    checkId: check.id,
+    check,
     required: requiredCorrect(check.passScore, quiz.questions.length),
     railName: `${found.node.number}. ${found.node.lesson.title}`,
   };
@@ -79,100 +97,47 @@ const lesson = await quizLesson();
 // lesson's theory.md repeats one) is allowed on the page before a send.
 const { fragments: forbidden } = await forbiddenFragments();
 const forbiddenSet = new Set(forbidden);
-const explanations = new FragmentScanner(
-  lesson.quiz.questions
-    .flatMap((question) => fragmentsOf(question.explanation))
-    .filter((fragment) => forbiddenSet.has(fragment)),
-);
-// Q3 is the positive control, and its review lists only the wrong question 1 openly: without a forbidden fragment
-// in question 1's explanation it could pass on the collapsed questions alone, or on nothing.
-const firstExplanationFragments = fragmentsOf(lesson.quiz.questions[0]?.explanation ?? "").filter(
-  (fragment) => forbiddenSet.has(fragment),
-);
-if (firstExplanationFragments.length === 0) {
-  throw new Error(
-    `question 1 of ${LESSON_ID} has no forbidden explanation fragment for Q3 to find`,
-  );
+const repoLesson = await readRepoLesson();
+
+async function readRepoLesson(): Promise<RepoLesson> {
+  const found = (await repoLessons()).find((candidate) => candidate.view.id === LESSON_ID);
+  if (found === undefined) throw new Error(`no visible lesson ${LESSON_ID}`);
+  return found;
 }
 
-async function openQuiz(page: Page): Promise<void> {
+/** The forbidden explanation fragments of the questions `indexes` (0-based), which must each have some. */
+function explanationsOf(indexes: readonly number[]): FragmentScanner {
+  const fragments = indexes.flatMap((index) => {
+    const own = fragmentsOf(lesson.quiz.questions[index]?.explanation ?? "").filter((fragment) =>
+      forbiddenSet.has(fragment),
+    );
+    if (own.length === 0) {
+      throw new Error(
+        `question ${index + 1} of ${LESSON_ID} has no forbidden fragment to scan for`,
+      );
+    }
+    return own;
+  });
+  return new FragmentScanner(fragments);
+}
+
+const QUIZ_PATH = lessonStepPath(lesson.courseId, LESSON_ID, "quiz");
+
+async function signUp(page: Page): Promise<TestUser> {
   const address = await useOwnBucket(page);
   trackLoadFailures(page);
-  await createConfirmedUser(page, address);
-  await page.goto(lessonStepPath(lesson.courseId, LESSON_ID, "quiz"));
+  return createConfirmedUser(page, address);
 }
 
-function question(page: Page, index: number): Locator {
-  const heading = quizQuestionHeading(index + 1, lesson.quiz.questions.length);
-  const type = lesson.quiz.questions[index]?.type;
-  return page.getByRole(type === "multiple" ? "group" : "radiogroup", { name: heading });
+/** Opens the quiz step and waits until its question can be answered. */
+async function openQuestion(page: Page): Promise<void> {
+  await page.goto(QUIZ_PATH);
+  await waitForHydration(checkButton(page), "quiz hydrated");
 }
 
-function questionHeading(page: Page, index: number): Locator {
-  const name = quizQuestionHeading(index + 1, lesson.quiz.questions.length);
-  return page.getByRole("heading", { level: 3, name });
-}
-
-/** A button of the question view's footer, not the navigator's. */
+/** A button of the exam question's footer, not the navigator's. */
 function footerButton(page: Page, name: string): Locator {
   return page.locator(".quiz-footer").getByRole("button", { name });
-}
-
-/**
- * Chooses, one question per screen, the options of `pick` in quiz order, pressing "Следующий
- * вопрос" after each but the last, so it ends on the last question's view, where "Отправить ответы"
- * is.
- */
-async function answerAll(page: Page, pick: (index: number) => string[]): Promise<void> {
-  const total = lesson.quiz.questions.length;
-  for (const [index, item] of lesson.quiz.questions.entries()) {
-    await expect(questionHeading(page, index)).toBeVisible();
-    const role = item.type === "multiple" ? "checkbox" : "radio";
-    const controls = question(page, index).getByRole(role);
-    for (const optionId of pick(index)) {
-      await controls.nth(item.options.findIndex((option) => option.id === optionId)).click();
-    }
-    if (index < total - 1) await footerButton(page, quizNextLabel).click();
-  }
-}
-
-/** A wrong answer to every question: its first option outside the correct set. */
-function wrongPick(index: number): string[] {
-  const item = lesson.quiz.questions[index];
-  const wrong = item?.options.find((option) => !item.correct.includes(option.id));
-  if (wrong === undefined) throw new Error(`question ${index + 1} has no wrong option`);
-  return [wrong.id];
-}
-
-function rightPick(index: number): string[] {
-  return [...(lesson.quiz.questions[index]?.correct ?? [])];
-}
-
-/** Presses "Отправить ответы" on the last question's view. */
-async function send(page: Page): Promise<void> {
-  await page.getByRole("button", { name: quizSendLabel }).click();
-}
-
-/**
- * Presses "Отправить ответы" from the keyboard. After a keyboard press the focus move to the result block matches
- * `:focus-visible`, so the block draws its ring; after a click it does not.
- */
-async function sendByKeyboard(page: Page): Promise<void> {
-  await page.getByRole("button", { name: quizSendLabel }).focus();
-  await page.keyboard.press("Enter");
-}
-
-/** The globals.css `[tabindex="-1"]:focus-visible` ring: the 2px solid ring, drawn inset. */
-async function expectInsetRing(block: Locator): Promise<void> {
-  const ring = await block.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { style: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset };
-  });
-  expect(ring, "the focused block draws the inset focus ring").toEqual({
-    style: "solid",
-    width: "2px",
-    offset: "-2px",
-  });
 }
 
 /** The lesson's row in the step rail, named with the status `statusLabel` the row announces. */
@@ -183,141 +148,190 @@ function railLesson(page: Page, statusLabel: string): Locator {
   });
 }
 
-async function waitForQuiz(page: Page): Promise<void> {
-  await waitForHydration(footerButton(page, quizNextLabel), "quiz hydrated");
+// The limit ordinary quizzes closed at before #782.
+const OLD_LIMIT = 3;
+const TOTAL = lesson.quiz.questions.length;
+
+/** The result of an attempt with `correctCount` right answers, which holds focus when it arrives. */
+function resultGroup(page: Page, correctCount: number): Locator {
+  const lineOf = correctCount >= lesson.required ? quizPassedResultLine : quizScoreLine;
+  return page.getByRole("group", {
+    name: lineOf(correctCount, TOTAL, lesson.required),
+    exact: true,
+  });
 }
 
-const ZERO_LINE = quizScoreLine(0, lesson.quiz.questions.length, lesson.required);
-
-/**
- * Expects the status icon of the result block `block` to draw in `token`, as proto.css `.status-icon[data-status]`
- * does, not in the Alert's text colour. The token's colour is read from a probe coloured `var(token)` beside the
- * icon, so the theme and the token's value come from the page.
- */
-async function expectIconColour(
-  block: Locator,
-  token: "--success" | "--destructive",
-): Promise<void> {
-  const colours = await block.locator(":scope > svg[data-status]").evaluate((icon, name) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${name})`;
-    icon.after(probe);
-    const drawn = { icon: getComputedStyle(icon).color, token: getComputedStyle(probe).color };
-    probe.remove();
-    return drawn;
-  }, token);
-  expect(colours.icon, `the result icon draws in ${token}`).toBe(colours.token);
-}
-
-test("Q1 a failed send from the keyboard shows the score in a ringed block and keeps the answers, with no explanation in the page, and the rail shows the lesson in progress", async ({
+test("PQ-pass: one wrong answer still passes, with a verdict on every question, the review after the last and the lesson in progress in the rail", async ({
   page,
 }) => {
-  await openQuiz(page);
-  await waitForQuiz(page);
-  // A fresh user's lesson starts unstarted, so the in-progress row after the send is a change.
+  await signUp(page);
+  await openQuestion(page);
   await expect(railLesson(page, lessonNotStartedLabel)).toBeVisible();
-  await answerAll(page, wrongPick);
 
-  await sendByKeyboard(page);
+  // The second click of a double click, sent once the verdict stands, must not skip it.
+  const verdict = await checkQuestion(page, lesson.quiz, 0, wrongPick);
+  await pressAsSecondClick(page, verdict);
+  await expect(verdict).toBeFocused();
+  await expect(ordinaryHeading(page, lesson.quiz, 0)).toBeVisible();
+  await verdict.click();
 
-  const result = page.getByRole("group", { name: ZERO_LINE });
-  await expect(result).toBeFocused();
-  // The row commits with the background refresh that follows the result: one page render that can
-  // queue behind a server action already running, so it gets the action budget. Before the reload
-  // below, which would show the row without the refresh (#608).
-  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
-  // The refresh moved neither focus nor scroll.
-  await expect(result).toBeFocused();
-  await expect(result).toBeInViewport();
-  await expectInsetRing(result);
-  await expectIconColour(result, "--destructive");
-  // The ordinary mode has no summary: the result block sits above the last question's view.
-  await expect(questionHeading(page, lesson.quiz.questions.length - 1)).toBeVisible();
-  await expect(page.getByRole("heading", { name: quizSummaryHeading })).toHaveCount(0);
-  await result.getByRole("button", { name: quizRetryLabel }).click();
-  await expect(questionHeading(page, 0)).toBeFocused();
-  await expect(question(page, 0).getByRole("radio", { checked: true })).toHaveCount(1);
-  expect([...explanations.scan(await page.content())]).toEqual([]);
+  // checkQuestion inside waits for each question's own verdict on the focused button.
+  await answerQuiz(page, lesson.quiz, rightPick, 1);
 
-  // quiz.md "Ordinary mode (#525)", Return: a reload shows the question the learner was on with the
-  // answers, and the result block stays on the last question's view.
-  await page.reload();
-
-  await expect(questionHeading(page, 0)).toBeVisible();
-  await expect(question(page, 0).getByRole("radio", { checked: true })).toHaveCount(1);
-  await expect(page.getByRole("group", { name: ZERO_LINE })).toHaveCount(0);
-  for (let index = 1; index < lesson.quiz.questions.length; index += 1) {
-    await footerButton(page, quizNextLabel).click();
-  }
-  await expect(page.getByRole("group", { name: ZERO_LINE })).toBeVisible();
-  expect([...explanations.scan(await page.content())]).toEqual([]);
-});
-
-test("Q2 the page before a send holds no explanation", async ({ page }) => {
-  await openQuiz(page);
-  await expect(footerButton(page, quizNextLabel)).toBeVisible();
-
-  expect([...explanations.scan(await page.content())]).toEqual([]);
-});
-
-test("Q3 a pass shows the review with the explanations", async ({ page }) => {
-  await openQuiz(page);
-  await waitForQuiz(page);
-  // Wrong on question 1 only: the pass still needs every other question right (K is 5 of 6).
-  await answerAll(page, (index) => (index === 0 ? wrongPick(index) : rightPick(index)));
-
-  await send(page);
-
-  const result = page.getByRole("group", { name: quizPassedTitle });
-  await expect(result).toBeFocused();
-  // design/pages/lesson-quiz state row review: the lesson stays in progress until practice passes.
-  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
-  await expectIconColour(result, "--success");
-  await expect(page.getByRole("button", { name: quizSendLabel })).toHaveCount(0);
+  await expect(resultGroup(page, TOTAL - 1)).toBeFocused();
   await expect(
     page
       .getByRole("group", { name: quizReviewSwitchLabel })
       .getByRole("radio", { name: quizReviewWrongLabel(1) }),
   ).toHaveAttribute("aria-checked", "true");
-  // The scanner that finds nothing before a pass finds the explanations now: Q1 and Q2 can fail.
-  expect(explanations.scan(await page.content()).size).toBeGreaterThan(0);
+  // The row commits with the background refresh that follows the last check: one page render that can
+  // queue behind a server action already running, so it gets the action budget (#608).
+  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+  // The wrong answer's explanation comes with the pass: the positive control of PQ-reload's scan.
+  expect(explanationsOf([0]).scan(await page.content()).size).toBeGreaterThan(0);
 });
 
-test("Q4 three failed sends close the quiz and its row", async ({ page }) => {
-  await openQuiz(page);
-  await waitForQuiz(page);
-  await answerAll(page, wrongPick);
+const RESTART_WIDTHS = [375, 1440] as const;
+for (const width of RESTART_WIDTHS) {
+  const place = width === 375 ? "the step header" : "the rail";
+  test(`PQ-restart-${width}: after a failed attempt "Пройти заново" in ${place} starts question 1, and the next attempt passes`, async ({
+    browser,
+  }) => {
+    await freshPage(browser, width, QUIZ_PATH, async (page) => {
+      await waitForHydration(checkButton(page), `${width} quiz hydrated`);
+      await answerQuiz(page, lesson.quiz, wrongPick);
+      await expect(resultGroup(page, 0)).toBeFocused();
+      const inRail = page
+        .getByRole("navigation", { name: moduleNavigationLabel })
+        .getByRole("button", { name: quizRetryLabel, exact: true });
+      await expect(inRail).toHaveCount(width === 375 ? 0 : 1);
 
+      if (width === 375) {
+        // The step end's link: a double click on the last button can land its second click there.
+        const next = page.getByRole("link", { name: stepNextLabel, exact: true }).last();
+        await pressAsSecondClick(page, next);
+      }
+
+      await restartButton(page).click();
+
+      await expect(ordinaryHeading(page, lesson.quiz, 0)).toBeFocused();
+      await pressAsSecondClick(page, restartButton(page));
+      await expect(ordinaryHeading(page, lesson.quiz, 0)).toBeFocused();
+      await expect(page).toHaveURL(QUIZ_PATH);
+      const [firstQuestion] = lesson.quiz.questions;
+      if (firstQuestion === undefined) throw new Error(`${LESSON_ID} has no question 1`);
+      await expect(optionControls(page, firstQuestion, true)).toHaveCount(0);
+      await answerQuiz(page, lesson.quiz, rightPick);
+      await expect(resultGroup(page, TOTAL)).toBeFocused();
+    });
+  });
+}
+
+test("PQ-reload: a reload in the middle shows the first unchecked question, keeps the checked answers and holds no explanation not yet earned", async ({
+  page,
+}) => {
+  const WRONG_INDEX = 1;
+  // Question 1 is answered right, so its explanation is allowed in the page.
+  const unearned = explanationsOf(
+    lesson.quiz.questions.map((_question, index) => index).filter((index) => index > 0),
+  );
+  await signUp(page);
+  await openQuestion(page);
+  expect([...unearned.scan(await page.content())]).toEqual([]);
+  await (await checkQuestion(page, lesson.quiz, 0, rightPick)).click();
+  await (await checkQuestion(page, lesson.quiz, WRONG_INDEX, wrongPick)).click();
+
+  await page.reload();
+
+  await expect(ordinaryHeading(page, lesson.quiz, WRONG_INDEX + 1)).toBeVisible();
+  expect([...unearned.scan(await page.content())]).toEqual([]);
+  // The count proves the kept answers: one right and one wrong before the reload, the rest right.
+  await waitForHydration(checkButton(page), "quiz hydrated after the reload");
+  await answerQuiz(page, lesson.quiz, rightPick, WRONG_INDEX + 1);
+  await expect(resultGroup(page, TOTAL - 1)).toBeFocused();
+});
+
+test("PQ-unlimited: three failed attempts leave the quiz open and the lesson in progress", async ({
+  page,
+}) => {
+  const user = await signUp(page);
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await send(page);
-    if (attempt < 3) await expect(page.getByRole("group", { name: ZERO_LINE })).toBeFocused();
+    await failQuizOnce(user.email, repoLesson);
   }
 
-  await expect(page.getByRole("group", { name: quizClosedTitle })).toBeFocused();
-  // A closed quiz opens the practice step (ADR-0015), whose Проверки tab shows the closed row.
-  await page.goto(`${lessonStepPath(lesson.courseId, LESSON_ID, "practice")}?tab=checks`);
-  await expect(page.locator(`[data-check-row='${lesson.checkId}']`)).toContainText(
-    checkStatusWords.closed,
+  await page.goto(QUIZ_PATH);
+
+  await expect(resultGroup(page, 0)).toBeVisible();
+  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible();
+  await waitForHydration(restartButton(page), "restart row hydrated");
+  await restartButton(page).click();
+  await expect(ordinaryHeading(page, lesson.quiz, 0)).toBeFocused();
+  await checkQuestion(page, lesson.quiz, 0, rightPick);
+});
+
+test("PQ-order: with the practice passed first, passing the quiz completes the lesson", async ({
+  page,
+}) => {
+  const user = await signUp(page);
+  await storePassedRun(user.email, repoLesson);
+  await openQuestion(page);
+  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible();
+
+  await answerQuiz(page, lesson.quiz, rightPick);
+
+  await expect(resultGroup(page, TOTAL)).toBeFocused();
+  await expect(railLesson(page, lessonPassedLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+});
+
+test("PQ-healed: a quiz closed by the old limit opens, passes and completes the lesson", async ({
+  page,
+}) => {
+  const user = await signUp(page);
+  for (let attempt = 1; attempt <= OLD_LIMIT; attempt += 1) {
+    await failQuizOnce(user.email, repoLesson);
+  }
+  // Without a passed run the lesson could not complete.
+  await storePassedRun(user.email, repoLesson);
+  await closeQuiz(user.email);
+
+  await page.goto(QUIZ_PATH);
+  await waitForHydration(restartButton(page), "restart row hydrated");
+  await restartButton(page).click();
+  await answerQuiz(page, lesson.quiz, rightPick);
+
+  await expect(resultGroup(page, TOTAL)).toBeFocused();
+  await expect(railLesson(page, lessonPassedLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+});
+
+/** Leaves the quiz of LESSON_ID as the code before #782 did after its last allowed failure. */
+async function closeQuiz(email: string): Promise<void> {
+  await withDatabase((db) =>
+    db.transaction(async (tx) => {
+      const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
+      if (user === undefined) throw new Error(`no user has the address ${email}`);
+      const key = { userId: user.id, courseId: lesson.courseId, lessonId: LESSON_ID };
+      await tx.insert(checkClosures).values({
+        ...key,
+        checkId: lesson.check.id,
+        checkKind: lesson.check.kind,
+        attemptLimit: OLD_LIMIT,
+        failedCount: OLD_LIMIT,
+      });
+      const updated = await tx
+        .update(lessonProgress)
+        .set({ status: "not-passed" })
+        .where(
+          and(
+            eq(lessonProgress.userId, key.userId),
+            eq(lessonProgress.courseId, key.courseId),
+            eq(lessonProgress.lessonId, key.lessonId),
+          ),
+        )
+        .returning({ lessonId: lessonProgress.lessonId });
+      expect(updated, "the failed attempts left one progress row to close").toHaveLength(1);
+    }),
   );
-});
-
-test("Q9 a first visit shows the quiz rules note on question 1 only", async ({ page }) => {
-  // A fresh user on a lesson with practice and a known limit: row V4 of the quiz rules note.
-  const note = [
-    quizRulesScoreOnlySentence,
-    quizRulesAnswersSentence,
-    quizRulesClosesLessonSentence,
-  ].join(" ");
-  await openQuiz(page);
-  await waitForQuiz(page);
-
-  await expect(page.locator(".quiz-intro").getByText(note, { exact: true })).toBeVisible();
-
-  await footerButton(page, quizNextLabel).click();
-
-  await expect(questionHeading(page, 1)).toBeVisible();
-  await expect(page.getByText(note, { exact: true })).toHaveCount(0);
-});
+}
 
 // Q7 (AC126, A525-6): on the exam screen of a mock exam's quiz step, after "Следующий вопрос",
 // "Предыдущий вопрос" and a navigator question button, each pressed with the window scrolled to the
@@ -481,17 +495,13 @@ for (const width of STRIP_WIDTHS) {
   test(`Q8-${width}: a quiz-only lesson's quiz step has no environment and shows the open task block above question 1`, async ({
     browser,
   }) => {
-    const total = quizOnly.questions.length;
     await freshPage(
       browser,
       width,
       lessonStepPath(SEVEN_TWENTY_ID, QUIZ_ONLY_LESSON_ID, "quiz"),
       async (page) => {
-        const firstHeading = page.getByRole("heading", {
-          level: 3,
-          name: quizQuestionHeading(1, total),
-        });
-        await waitForHydration(footerButton(page, quizNextLabel), `${width} quiz step hydrated`);
+        const firstHeading = ordinaryHeading(page, quizOnly, 0);
+        await waitForHydration(checkButton(page), `${width} quiz step hydrated`);
 
         await expect(page.getByRole("region", { name: environmentRegionHeading })).toHaveCount(0);
         await expect(

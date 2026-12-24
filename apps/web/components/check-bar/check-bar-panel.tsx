@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
 import { focusAfterCheckStateRetry } from "@/components/lesson/check-state-error";
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
 import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
-import { usePracticeGateRefresh } from "@/components/lesson/practice-gate-refresh";
 import { Button } from "@/components/ui/button";
+import { inlineLinkClassName } from "@/components/ui/link-styles";
 import { Spinner } from "@/components/ui/spinner";
 import { viewBeforeMount } from "@/lib/check-bar/initial-view";
 import { type CheckBarActions, CheckBarMachine } from "@/lib/check-bar/machine";
@@ -24,6 +25,7 @@ import {
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import {
   checkRegionHeading,
+  openQuizLabel,
   openResultsLabel,
   reconnectLabel,
   runChecksLabel,
@@ -55,6 +57,8 @@ export interface CheckBarPanelProps {
   gapMs: number;
   /** `CHECK_STREAM_RECONNECT_ATTEMPTS`, read on the server. */
   reconnectAttempts: number;
+  /** The lesson's quiz step; null when it has none, and then no link to it shows. */
+  quizHref: string | null;
   /**
    * Renders the page again from the server once a status may carry a progress change
    * (`shouldRefreshPage`, #735): the rail, and every later Back to a page visited before, then
@@ -70,11 +74,12 @@ export function CheckBarPanel({
   readId,
   gapMs,
   reconnectAttempts,
+  quizHref,
   refreshPage,
 }: CheckBarPanelProps): ReactElement {
-  // The first render's read only: a refresh of the page (such as the lesson text's retry, the
-  // practice gate's refresh or this bar's own at a run's end) renders a new read, but the machine
-  // is the live source after load and is not mounted again.
+  // The first render's read only: a refresh of the page (such as the lesson text's retry or this
+  // bar's own at a run's end) renders a new read, but the machine is the live source after load and
+  // is not mounted again.
   const [loaded] = useState(initial);
   const [loadedReadId] = useState(readId);
   const [view, setView] = useState(() => viewBeforeMount(loaded));
@@ -90,15 +95,8 @@ export function CheckBarPanel({
   // again with the same refs (CB31), which is no restored page.
   const isRestoredRef = useRef<boolean | null>(null);
   const layout = useLessonLayout();
-  const gateRefresh = usePracticeGateRefresh();
-  // Read at the refusal, so the machine effect does not depend on the context value, which
-  // changes with its pending flag.
-  const gateRefreshRef = useRef(gateRefresh);
-  useEffect(() => {
-    gateRefreshRef.current = gateRefresh;
-  }, [gateRefresh]);
-  // Read at the status for the same reason: the parent's callback can be a new function on every
-  // render, and a machine effect depending on it would build a new machine each time (CB58).
+  // Read at the status: the parent's callback can be a new function on every render, and a machine
+  // effect depending on it would build a new machine each time (CB58).
   const refreshPageRef = useRef(refreshPage);
   useEffect(() => {
     refreshPageRef.current = refreshPage;
@@ -108,8 +106,8 @@ export function CheckBarPanel({
 
   // One machine per effect run: mount() works once and dispose() is final, so a machine kept
   // across runs would stay dead after React's development mount-unmount-mount. Every callback
-  // only sets state, dispatches later, moves focus, requests the practice gate's refresh or
-  // refreshes the page, and none calls a machine method.
+  // only sets state, dispatches later, moves focus or refreshes the page, and none calls a machine
+  // method.
   useEffect(() => {
     let isActive = true;
     // The machine reports an expiry with no status; the line reads the view published before it.
@@ -155,8 +153,6 @@ export function CheckBarPanel({
         if (outcome === "unauthenticated") answerPress(isAlertShownAtRetryRef.current);
         focusAfterCheckStateRetry(outcome);
       },
-      // AC9: no line text; the page renders again from the server.
-      onPracticeLocked: () => gateRefreshRef.current?.request(),
       onView: (next) => {
         const firstLine = firstReadLine(latestView, next);
         latestView = next;
@@ -219,7 +215,7 @@ export function CheckBarPanel({
   // sees the focus and needs no blur event. Stable: a new callback would run the cleanup on every
   // render, moving focus to the run button and back, since React refocuses an element still in
   // the page after a commit (CB27).
-  const keepFocusInBar = useCallback((node: HTMLButtonElement | null) => {
+  const keepFocusInBar = useCallback((node: HTMLElement | null) => {
     if (node === null) return;
     return () => {
       if (document.activeElement === node) runButtonRef.current?.focus();
@@ -254,11 +250,12 @@ export function CheckBarPanel({
   });
   const reason = display.runChecksReason;
   const openCheckResults = layout?.openCheckResults ?? null;
+  // Only once the line's own text shows: the gap may still hold an older text the link would follow.
+  const quizLinkHref = line.summary === "quiz-left" && text === line.text ? quizHref : null;
 
   function runChecks(): void {
-    // R1: an aria-disabled button stays focusable and its press does nothing. AC9: a press while
-    // the practice gate's refresh is pending does nothing either, with no disabled look.
-    if (reason !== null || gateRefresh?.isPending === true) return;
+    // R1: an aria-disabled button stays focusable and its press does nothing.
+    if (reason !== null) return;
     // Kept only for a press the machine took: an ignored one must not overwrite the reading of the
     // pending press.
     const isAlertShown = isSessionAlertShown();
@@ -326,8 +323,19 @@ export function CheckBarPanel({
         ) : null}
         {/* aria-live, not only the role: a modal menu or dialog hides every branch of the page but
             [aria-live] ones (ia.md R2). */}
-        <span role="status" aria-live="polite">
-          {text}
+        <span>
+          <span role="status" aria-live="polite">
+            {text}
+          </span>
+          {/* Outside the live region with its full stop, so the line is announced without the link. */}
+          {quizLinkHref === null ? null : (
+            <>
+              {". "}
+              <Link ref={keepFocusInBar} href={quizLinkHref} className={inlineLinkClassName}>
+                {openQuizLabel}
+              </Link>
+            </>
+          )}
         </span>
         {display.isTimerShown && view.runStartedAt !== null ? (
           <RunTimer startedAt={view.runStartedAt.getTime()} />

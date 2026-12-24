@@ -81,7 +81,7 @@ export interface ForbiddenFragments {
   theoryFragments: Map<string, string[]>;
   /**
    * Per lesson id, the fragments of its task.md that no learner text other than a task.md holds:
-   * what a locked practice step must not serve (ADR-0015 item 3).
+   * the positive control of the scan of the practice step.
    */
   taskFragments: Map<string, string[]>;
 }

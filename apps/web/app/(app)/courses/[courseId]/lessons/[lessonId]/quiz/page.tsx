@@ -8,16 +8,18 @@ import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header
 import { StepIdleWatch } from "@/components/lesson-steps/step-idle-watch";
 import { StepStateProvider } from "@/components/lesson-steps/step-state-context";
 import { QuizStep } from "@/components/quiz/quiz-step";
+import { RestartQuizRow } from "@/components/quiz/restart-quiz-row";
 import { TaskBlockBody } from "@/components/quiz/task-block";
 import { courseErrorTitle, stepTitle } from "@/lib/copy";
-import { isPracticeLocked } from "@/lib/lesson-steps/gate";
 import { loadStepPage } from "@/lib/lesson-steps/load";
 import { nextStepTarget } from "@/lib/lesson-steps/next-step";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
 import { hasStep } from "@/lib/lesson-steps/steps";
+import { restartDisabledReason } from "@/lib/quiz/restart-state";
+import { quizStateOf } from "@/lib/quiz/view";
 import { lessonStepPath } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
-import { readLessonQuiz, sendQuizAnswers } from "../actions";
+import { checkQuizQuestion, readLessonQuiz, restartQuiz, sendQuizAnswers } from "../actions";
 
 type QuizPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]/quiz">;
 
@@ -33,9 +35,8 @@ class QuizStepWithoutQuizError extends Error {
 }
 
 // The quiz step (design/pages/lesson-quiz): the step header, on a lesson with no practice step the
-// "Задание" block, then the quiz in its mode. "Далее" is outline while the quiz is open and, on a
-// lesson with practice, gated while the ADR-0015 gate is closed; a check state that cannot be read
-// leaves it open (the gate fails open in the page wiring).
+// "Задание" block, then the quiz in its mode. "Далее" is the filled link whatever the quiz state:
+// the quiz stops nobody from moving on.
 export default async function QuizPage({ params }: QuizPageProps): Promise<ReactElement> {
   const { courseId, lessonId } = await params;
   const session = await requireSession(lessonStepPath(courseId, lessonId, "quiz"));
@@ -62,20 +63,20 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
     checkState: state,
   });
   const initial = await readLessonQuiz(tree.id, lesson.id);
-  const isNextOpen = initial !== null && initial.state !== "open";
-  const variant = isNextOpen ? "default" : "outline";
   return (
     <StepStateProvider
-      initialQuizState={initial?.state ?? null}
-      isPracticeLocked={state !== null && isPracticeLocked(steps, state)}
+      initialQuizState={initial === null ? null : quizStateOf(initial)}
+      initialRestart={initial === null ? null : { disabledReason: restartDisabledReason(initial) }}
     >
       <StepFrame
         rail={
           <StepRail
             next={next}
-            nextVariant={variant}
+            nextVariant="default"
             moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}
-          />
+          >
+            <RestartQuizRow className="border-t border-border pt-6" />
+          </StepRail>
         }
       >
         <title>{stepTitle("quiz", lesson.title)}</title>
@@ -91,9 +92,12 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
           lesson={lesson}
           step="quiz"
           next={next}
-          nextVariant={variant}
+          nextVariant="default"
           moduleLessons={<ModuleLessons rail={rail} />}
-        />
+        >
+          {/* The rail is not drawn below its breakpoint, so its control stands here. */}
+          <RestartQuizRow className="items-start xl:hidden" />
+        </StepHeader>
         <QuizStep
           // A retry that reads the quiz after a load error shows it as a fresh load would.
           key={initial === null ? "unread" : "read"}
@@ -103,14 +107,16 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
             title: quizCheck.title,
             initial,
             send: sendQuizAnswers,
+            checkQuestion: checkQuizQuestion,
+            restart: restartQuiz,
             read: readLessonQuiz,
           }}
+          stepTitleId={STEP_TITLE_ID}
           userId={session.user.id}
           renderId={randomUUID()}
           task={hasStep(steps, "practice") ? null : <TaskBlockBody lessonDir={found.node.dir} />}
           next={next}
           lessonOutcome={state?.outcome ?? null}
-          hasPractice={hasStep(steps, "practice")}
         />
       </StepFrame>
     </StepStateProvider>

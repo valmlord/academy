@@ -74,8 +74,8 @@ function lessonWith(predicate: (lesson: RepoLesson) => boolean, what: string): R
   return lesson;
 }
 
-// The theory tests open the first lesson's theory step. The environment and tab tests need a practice step the seeded
-// user's unsent quizzes do not close (ADR-0015), so they open a lesson with practice and no quiz.
+// The theory tests open the first lesson's theory step, the environment and tab tests a lesson with practice and no
+// quiz.
 const firstLesson = lessonWith(() => true, "at all");
 const practiceLesson = await firstPracticeLesson();
 const lessonWithCode = lessonWith((lesson) => lesson.theory.includes("```"), "with a code block");
@@ -680,7 +680,6 @@ function longFenceLine(markdown: string): string | undefined {
   return undefined;
 }
 
-// On a practice step no quiz state closes, so the seeded user sees the task tab.
 const taskLessonWithLongCode = lessonWith(
   (lesson) => isAlwaysOpenPractice(lesson) && longFenceLine(lesson.task) !== undefined,
   `with practice, no quiz and a task code line of at least ${LONG_CODE_LINE_CHARS} characters`,

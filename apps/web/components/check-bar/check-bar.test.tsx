@@ -89,6 +89,7 @@ function bar(initial: CheckStateResult, readId: string = crypto.randomUUID()): R
         readId={readId}
         gapMs={150}
         reconnectAttempts={5}
+        quizHref={null}
       />
     </LessonLayoutContext>
   );

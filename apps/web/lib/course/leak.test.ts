@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { inspect } from "node:util";
+import type { QuizFile } from "@academy/lesson-schema/schema";
 import { createElement, Fragment, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CheckMark, CheckMarksRead } from "@/lib/progress/check-marks";
-import type { QuizCheck } from "@/lib/quiz/grade";
-import { type QuizView, toQuizView } from "@/lib/quiz/view";
+import { type QuizCheck, quizHashOf } from "@/lib/quiz/grade";
+import { type OrdinaryQuizState, ordinaryQuizViewData } from "@/lib/quiz/ordinary-view-data";
+import { type QuizView, toOrdinaryQuizView, toQuizView } from "@/lib/quiz/view";
 import { type QuizProgress, quizViewData } from "@/lib/quiz/view-data";
 import {
   BROKEN_COURSE_ID,
@@ -157,19 +159,23 @@ describe("the course list read", () => {
   });
 });
 
+// The fixture's quiz holds its canary only in the explanation (test/course-fixture.ts).
+async function fixtureQuiz(): Promise<{ quiz: QuizFile; check: QuizCheck }> {
+  const { fs } = recordingCourseFs();
+  const every = await readEveryCourse(fixtureSource(fixture.root, fs));
+  if (every.kind === "root-failure") throw every.error;
+  const tree = every.courses.find((course) => course.kind === "course")?.tree;
+  const found = tree === undefined ? undefined : findLesson(tree, "second-lesson");
+  const check = found?.node.lesson.checks.find(
+    (candidate): candidate is QuizCheck => candidate.kind === "quiz",
+  );
+  if (found === undefined || check === undefined) throw new Error("no fixture quiz");
+  return { quiz: await readQuizFile(fs, fixture.root, found.node.dir), check };
+}
+
 describe("the quiz view", () => {
-  // The fixture's quiz holds its canary only in the explanation (test/course-fixture.ts).
   async function renderedQuiz(progress: QuizProgress): Promise<string> {
-    const { fs } = recordingCourseFs();
-    const every = await readEveryCourse(fixtureSource(fixture.root, fs));
-    if (every.kind === "root-failure") throw every.error;
-    const tree = every.courses.find((course) => course.kind === "course")?.tree;
-    const found = tree === undefined ? undefined : findLesson(tree, "second-lesson");
-    const check = found?.node.lesson.checks.find(
-      (candidate): candidate is QuizCheck => candidate.kind === "quiz",
-    );
-    if (found === undefined || check === undefined) throw new Error("no fixture quiz");
-    const quiz = await readQuizFile(fs, fixture.root, found.node.dir);
+    const { quiz, check } = await fixtureQuiz();
     const view = toQuizView(quizViewData(quiz, check, progress, null));
     return renderToStaticMarkup(createElement(Fragment, null, ...viewNodes(view)));
   }
@@ -196,5 +202,53 @@ describe("the quiz view", () => {
     const rendered = await renderedQuiz({ failedCount: 3, hasPassed: false, isClosed: true });
 
     expect(rendered).toContain("CANARY-CHECKS-7");
+  });
+});
+
+describe("the ordinary quiz view", () => {
+  const NOTHING_CHECKED: OrdinaryQuizState = { hasPassed: false, open: null, newest: null };
+
+  // A React element holds its Markdown as a prop, so inspect shows every string the view carries.
+  async function serialisedQuiz(stateOf: (quiz: QuizFile) => OrdinaryQuizState): Promise<string> {
+    const { quiz, check } = await fixtureQuiz();
+    const data = ordinaryQuizViewData(quiz, check, stateOf(quiz), "fresh-attempt");
+    return inspect(toOrdinaryQuizView(data), { depth: Infinity });
+  }
+
+  it("carries no explanation while nothing is checked", async () => {
+    const serialised = await serialisedQuiz(() => NOTHING_CHECKED);
+
+    expect(serialised).not.toContain("CANARY-");
+    expect(serialised).toContain("Which option is right?");
+  });
+
+  it("carries no explanation of a question answered wrong", async () => {
+    const serialised = await serialisedQuiz((quiz) => ({
+      ...NOTHING_CHECKED,
+      open: {
+        attemptId: "open-attempt",
+        answers: { "fixture-question": ["b"] },
+        quizHash: quizHashOf(quiz),
+      },
+    }));
+
+    expect(serialised).not.toContain("CANARY-");
+    expect(serialised).toContain("isCorrect: false");
+  });
+
+  it("carries the explanation with the result of a passed attempt, so the canary can be found", async () => {
+    const serialised = await serialisedQuiz(() => ({
+      hasPassed: true,
+      open: null,
+      newest: {
+        attemptNumber: 1,
+        answers: { "fixture-question": ["a"] },
+        correctCount: 1,
+        questionCount: 1,
+        isPassed: true,
+      },
+    }));
+
+    expect(serialised).toContain("CANARY-CHECKS-7");
   });
 });

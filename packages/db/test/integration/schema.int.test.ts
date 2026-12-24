@@ -13,6 +13,7 @@ import {
   enrollments,
   lessonProgress,
   mentorReviews,
+  quizOpenAttempts,
   sessions,
   users,
 } from "../../src/schema.js";
@@ -62,7 +63,8 @@ interface SeededAttempt {
   transcriptPath: string;
 }
 
-/** The I6 fixture: one finished attempt with two check results, one mentor review and a closure. */
+/** The I6 fixture: one finished attempt with two check results, one mentor review, a closure
+ * and an open quiz attempt. */
 async function seedAttempt(userId: string): Promise<SeededAttempt> {
   await seedProgress(userId);
   const transcriptPath = `${randomUUID()}/agent.jsonl`;
@@ -114,6 +116,14 @@ async function seedAttempt(userId: string): Promise<SeededAttempt> {
     checkKind: "command",
     attemptLimit: 1,
     failedCount: 1,
+  });
+  await db.insert(quizOpenAttempts).values({
+    userId,
+    courseId: COURSE,
+    lessonId: LESSON,
+    checkId: "models-effort-quiz",
+    attemptId: randomUUID(),
+    quizHash: "hash",
   });
   return { attemptId: attempt.id, transcriptPath };
 }
@@ -168,7 +178,7 @@ describe("schema", () => {
     ).resolves.toBeDefined();
   });
 
-  it("I9 deleting a user removes its rows from all six child tables", async () => {
+  it("I9 deleting a user removes its rows from all seven child tables", async () => {
     const { attemptId } = await seedAttempt("u-i9");
 
     await db.delete(users).where(eq(users.id, "u-i9"));
@@ -183,8 +193,9 @@ describe("schema", () => {
         .where(inArray(checkResults.attemptId, [attemptId])),
       await db.select().from(mentorReviews).where(eq(mentorReviews.attemptId, attemptId)),
       await db.select().from(checkClosures).where(eq(checkClosures.userId, "u-i9")),
+      await db.select().from(quizOpenAttempts).where(eq(quizOpenAttempts.userId, "u-i9")),
     ];
-    expect(remaining.map((rows) => rows.length)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(remaining.map((rows) => rows.length)).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
 
   it("I10 refuses an attempt for a lesson without a progress row", async () => {
@@ -760,6 +771,61 @@ describe("I14 check closures", () => {
   });
 });
 
+describe("I16 open quiz attempts", () => {
+  const userId = "u-i16";
+
+  beforeAll(async () => {
+    await seedProgress(userId);
+  });
+
+  function insertOpenAttempt(
+    checkId: string,
+    { quizHash = "hash", lessonId = LESSON } = {},
+  ): Promise<pg.QueryResult> {
+    return raw.query(
+      `INSERT INTO quiz_open_attempts (user_id, course_id, lesson_id, check_id, attempt_id, quiz_hash)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING answers`,
+      [userId, COURSE, lessonId, checkId, randomUUID(), quizHash],
+    );
+  }
+
+  it("I16 starts an open attempt with no answers", async () => {
+    const { rows } = await insertOpenAttempt("fresh");
+
+    expect(rows).toEqual([{ answers: {} }]);
+  });
+
+  it("I16 rejects a second open attempt of the same quiz", async () => {
+    await insertOpenAttempt("dup");
+
+    expect(await failureOf(insertOpenAttempt("dup"))).toEqual({
+      code: "23505",
+      constraint: "quiz_open_attempts_pkey",
+    });
+  });
+
+  it("I16 rejects an open attempt for a lesson without a progress row", async () => {
+    expect(await failureOf(insertOpenAttempt("orphan", { lessonId: "never-opened" }))).toEqual({
+      code: "23503",
+      constraint: "quiz_open_attempts_lesson_progress_fk",
+    });
+  });
+
+  it("I16 rejects an empty check id", async () => {
+    expect(await failureOf(insertOpenAttempt(""))).toEqual({
+      code: "23514",
+      constraint: "quiz_open_attempts_check_id_check",
+    });
+  });
+
+  it("I16 rejects an empty quiz hash", async () => {
+    expect(await failureOf(insertOpenAttempt("no-hash", { quizHash: "" }))).toEqual({
+      code: "23514",
+      constraint: "quiz_open_attempts_quiz_hash_check",
+    });
+  });
+});
+
 describe("I15 included check arrays (#162)", () => {
   const userId = "u-i15";
 
@@ -907,5 +973,23 @@ describe("constraint names of #162", () => {
     );
 
     expect(rows.map((row) => row.conname)).toEqual(CONSTRAINTS_OF_162);
+  });
+});
+
+const CONSTRAINTS_OF_782 = [
+  "quiz_open_attempts_check_id_check",
+  "quiz_open_attempts_lesson_progress_fk",
+  "quiz_open_attempts_pkey",
+  "quiz_open_attempts_quiz_hash_check",
+];
+
+describe("constraint names of #782", () => {
+  it("names every #782 constraint", async () => {
+    const { rows } = await raw.query(
+      "SELECT conname FROM pg_constraint WHERE conname = ANY($1::text[]) ORDER BY conname",
+      [CONSTRAINTS_OF_782],
+    );
+
+    expect(rows.map((row) => row.conname)).toEqual(CONSTRAINTS_OF_782);
   });
 });
