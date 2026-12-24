@@ -368,6 +368,13 @@ export function progressValueText(passed: number, total: number): string {
 // design/pages/dashboard/acceptance.md, Copy "program heading" and "course line"; design/pages/my-courses Copy
 // "table headers" (F31, F32, from #525).
 export const programHeading = "Программа обучения";
+// design/pages/dashboard/acceptance.md, Copy rows "mentor remarks heading", "mentor remarks empty text" and
+// "mentor remarks error text" (F39, #741), as design/flows/ia.md row "dashboard, mentor remarks" quotes them.
+export const mentorRemarksHeading = "Замечания ментора";
+export const mentorRemarksEmptyText =
+  "Замечаний ментора пока нет. Они появятся после проверок с оценкой ментора.";
+export const mentorRemarksErrorText =
+  "Не удалось загрузить замечания ментора. Обновите страницу, чтобы попробовать ещё раз.";
 export const courseColumnHeading = "Курс";
 export const progressColumnHeading = "Прогресс";
 export const noCountedLessonsInCourseMessage = "Платформа пока не проверяет ни один урок курса";

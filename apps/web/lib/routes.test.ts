@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { lessonPathCourseId, lessonStepPath } from "./routes";
+import { attemptDeepLinkPath, lessonPathCourseId, lessonStepPath } from "./routes";
 
 describe("lessonPathCourseId", () => {
   it.each([
@@ -34,6 +34,16 @@ describe("lessonStepPath", () => {
   it("puts the step after the bare lesson path", () => {
     expect(lessonStepPath("course", "lesson", "practice")).toBe(
       "/courses/course/lessons/lesson/practice",
+    );
+  });
+});
+
+describe("attemptDeepLinkPath", () => {
+  it("opens the practice step's checks tab with the attempt in the query", () => {
+    const attemptId = "5e1f0c2a-7b3d-4c8e-9a6f-000000000105";
+
+    expect(attemptDeepLinkPath("c", "l", attemptId)).toBe(
+      `/courses/c/lessons/l/practice?tab=checks&attempt=${attemptId}`,
     );
   });
 });
