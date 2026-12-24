@@ -14,8 +14,8 @@ export const homeTitle = "Главная";
 // design/flows/ia.md, table "Action labels", R4: the skip link.
 export const skipLinkLabel = "К содержимому";
 
-// design/flows/ia.md, copy register "frame (F30)": the header button, the sidebar and Sheet name, the theme
-// toggle, the sidebar item of the my-courses page (also its <title> and h1, F31) and the Sheet's close button
+// design/flows/ia.md, copy register "frame (F30)": the header button and Sheet name, the theme toggle, the
+// my-courses links (also that page's <title> and h1, F31) and the close button of the Sheet
 // (design/system/README.md inventory row Sheet).
 export const menuLabel = "Меню";
 // design/flows/reference-structure.md A764-16: the header's link to the dashboard, which also names the sidebar, and

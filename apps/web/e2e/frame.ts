@@ -1,16 +1,28 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { menuLabel } from "../lib/copy";
+import { allCoursesLabel, learningTitle, menuLabel } from "../lib/copy";
 
-// The signed-in frame (frame-and-steps.md A525-8): the sidebar of a frame page, the header's menu button and the
-// dialog it opens. Shared by the frame specs and by every spec that moves between pages through them.
+// The signed-in frame (reference-structure.md A764-16): the sidebar of a frame page, the header's courses menu, and
+// below 64rem its menu button and the dialog it opens. Shared by the frame specs and by every spec that moves between pages through them.
 
-/** The sidebar nav of a frame page; the Sheet's nav of the same name lives in a dialog, outside `[data-frame]`. */
+/** The sidebar nav of a frame page. */
 export function sidebar(page: Page): Locator {
-  return page.locator("[data-frame]").getByRole("navigation", { name: menuLabel, exact: true });
+  return page.locator("[data-frame]").getByRole("navigation", { name: learningTitle, exact: true });
 }
 
 export function sidebarLink(page: Page, name: string): Locator {
   return sidebar(page).getByRole("link", { name, exact: true });
+}
+
+/** The header's button that opens the courses menu, shown from 64rem. */
+export function coursesMenuButton(page: Page): Locator {
+  return page.getByRole("banner").getByRole("button", { name: allCoursesLabel, exact: true });
+}
+
+/** An item of the open courses menu. */
+export function coursesMenuItem(page: Page, name: string): Locator {
+  return page
+    .getByRole("menu", { name: allCoursesLabel, exact: true })
+    .getByRole("menuitem", { name, exact: true });
 }
 
 export function menuButton(page: Page): Locator {

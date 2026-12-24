@@ -20,7 +20,7 @@ import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../
 import { repoCatalog, repoCourses, repoLessons } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { sidebar, sidebarLink } from "./frame";
+import { coursesMenuButton, sidebarLink } from "./frame";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
 // The lesson and catalog pages and the dashboard while course.yaml of every course cannot be read, so no course
@@ -281,7 +281,7 @@ test("U3 Открыть курс after the retry on an unknown lesson opens the 
   expect(new URL(page.url()).pathname).toBe(catalogPath(catalog.id));
 });
 
-test("E1 while every course.yaml is unreadable the dashboard shows the course error, the sidebar names the courses by id and my courses keeps one error row per course (dashboard Q1, my courses Q2)", async ({
+test("E1 while every course.yaml is unreadable the dashboard shows the course error, the courses menu names the courses by id and my courses keeps one error row per course (dashboard Q1, my courses Q2)", async ({
   page,
 }) => {
   await makeCourseUnreadable();
@@ -300,11 +300,9 @@ test("E1 while every course.yaml is unreadable the dashboard shows the course er
   await expect(main.getByRole("button")).toHaveText([retryLabel]);
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
   await expectEmptyDashboardStatus(main);
-  await expect(sidebar(page).getByRole("link")).toHaveText([
-    homeTitle,
-    myCoursesTitle,
-    ...courseIds,
-  ]);
+  await waitForHydration(coursesMenuButton(page), "the courses menu hydrated");
+  await coursesMenuButton(page).click();
+  await expect(page.getByRole("menuitem")).toHaveText([...courseIds, myCoursesTitle]);
 
   await page.goto(MY_COURSES_PATH);
 

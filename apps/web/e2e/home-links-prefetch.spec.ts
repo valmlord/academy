@@ -52,7 +52,7 @@ interface HomeLinks {
 }
 
 interface HomeLinkCase {
-  id: "header" | "header-learning" | "sidebar" | "sheet";
+  id: "header" | "header-learning" | "sidebar" | "sheet" | "sheet-learning";
   what: string;
   /** Loads the page and returns both links. */
   open(page: Page): Promise<HomeLinks>;
@@ -60,6 +60,33 @@ interface HomeLinkCase {
 
 async function openCatalog(page: Page): Promise<void> {
   await page.goto(catalogPath((await repoCourse()).id));
+}
+
+const NARROW = { width: 375, height: 812 };
+
+/** A link to / of the menu Sheet, which opens below 64rem only. */
+function sheetCase(id: HomeLinkCase["id"], name: string, key: string): HomeLinkCase {
+  return {
+    id,
+    what: `the Sheet's ${key} link`,
+    open: async (page) => {
+      const { courseId, next } = await repoDashboard();
+      if (next === null) throw new NoNextLessonError(courseId);
+      await page.setViewportSize(NARROW);
+      await page.goto(lessonStepPath(courseId, next.id, "theory"));
+      await waitForHydration(
+        menuButton(page),
+        "the menu button hydrated before it opens the Sheet",
+      );
+      await menuButton(page).click();
+      const dialog = menuDialog(page);
+      await expect(dialog).toBeVisible();
+      return {
+        home: dialog.getByRole("link", { name, exact: true }),
+        control: dialog.getByRole("link", { name: myCoursesTitle, exact: true }),
+      };
+    },
+  };
 }
 
 const CASES: HomeLinkCase[] = [
@@ -93,27 +120,8 @@ const CASES: HomeLinkCase[] = [
       return { home: sidebarLink(page, homeTitle), control: sidebarLink(page, myCoursesTitle) };
     },
   },
-  {
-    // The lesson page has no sidebar, so its homeTitle link is in the Sheet.
-    id: "sheet",
-    what: "the Sheet's homeTitle link",
-    open: async (page) => {
-      const { courseId, next } = await repoDashboard();
-      if (next === null) throw new NoNextLessonError(courseId);
-      await page.goto(lessonStepPath(courseId, next.id, "theory"));
-      await waitForHydration(
-        menuButton(page),
-        "the menu button hydrated before it opens the Sheet",
-      );
-      await menuButton(page).click();
-      const dialog = menuDialog(page);
-      await expect(dialog).toBeVisible();
-      return {
-        home: dialog.getByRole("link", { name: homeTitle, exact: true }),
-        control: dialog.getByRole("link", { name: myCoursesTitle, exact: true }),
-      };
-    },
-  },
+  sheetCase("sheet", homeTitle, "homeTitle"),
+  sheetCase("sheet-learning", learningTitle, "learningTitle"),
 ];
 
 // A touchStart and a touchCancel with no click (#449): it reaches the link's onTouchStart and navigates nowhere.

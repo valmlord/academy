@@ -41,7 +41,7 @@ import { isLessonVisible } from "../lib/course/view";
 import { hasStep } from "../lib/lesson-steps/steps";
 import { countedCheckCount } from "../lib/progress/rules";
 import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
-import { repoCatalog, repoCourse, repoCourses, repoDashboard, repoLessons } from "./course";
+import { repoCatalog, repoCourse, repoDashboard, repoLessons } from "./course";
 import {
   AFTER_CONTENT_MS,
   DOCUMENT_LOAD_KEY,
@@ -59,7 +59,7 @@ import {
   useOwnBucket,
   waitForHydration,
 } from "./fixtures";
-import { menuButton, menuDialog, sidebarLink } from "./frame";
+import { coursesMenuButton, coursesMenuItem, menuButton, menuDialog, sidebarLink } from "./frame";
 import { handoverViolations, swapSummary } from "./handover-checks";
 import { HandoverRecordSchema, installHandoverSampler, SAMPLER_KEY } from "./handover-sampler";
 import {
@@ -212,7 +212,6 @@ test("D2 Tab order runs through the top bar, the sidebar, the start button, Мо
   page,
 }) => {
   const program = await repoCatalog();
-  const courses = await repoCourses();
   await page.goto("/");
   // Not the h1: it is in the page shell, so the loading state shows it too (#334).
   await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
@@ -225,7 +224,6 @@ test("D2 Tab order runs through the top bar, the sidebar, the start button, Мо
     darkSchemeLabel,
     homeTitle,
     myCoursesTitle,
-    ...courses.map((listed) => listed.title),
     startLessonLabel,
     myCoursesTitle,
     ...program.modules.flatMap((module) => module.lessons.map(lessonLineTitle)),
@@ -654,6 +652,37 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     };
   }
 
+  function menuItemRows(page: Page, courseTitle: string): PressRow[] {
+    const trigger = coursesMenuButton(page);
+    const item = coursesMenuItem(page, courseTitle);
+    async function openMenu(): Promise<void> {
+      await trigger.scrollIntoViewIfNeeded();
+      await trigger.click();
+      await expect(item).toBeVisible();
+    }
+    return [
+      {
+        what: "courses menu item click",
+        prepare: openMenu,
+        press: async () => {
+          await item.click();
+        },
+        focusAfter: trigger,
+      },
+      {
+        what: "courses menu item Enter",
+        prepare: async () => {
+          await openMenu();
+          await item.focus();
+        },
+        press: async () => {
+          await page.keyboard.press("Enter");
+        },
+        focusAfter: trigger,
+      },
+    ];
+  }
+
   function pressRows(page: Page): PressRow[] {
     const brand = brandLink(page);
     const sidebarHome = sidebarLink(page, homeTitle);
@@ -675,12 +704,13 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     }));
   }
 
-  // `currentHref` is required: a default of "/" would silently check the home link on another page.
+  // `currentHref` is the sidebar place the page marks, null on a page that marks none. It is required: a default of
+  // "/" would silently check the home link on another page.
   async function expectPressKeepsPage(
     page: Page,
     row: PressRow,
     suffix: string,
-    currentHref: string,
+    currentHref: string | null,
   ): Promise<void> {
     const what = `${row.what}${suffix}`;
     await row.prepare(page);
@@ -700,10 +730,12 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     expect(after.historyLength, `${what}: history entries`).toBe(before.historyLength);
     expect(navigationRequests, `${what}: navigation requests`).toEqual([]);
     expect(after.scrollY, `${what}: scroll position`).toBe(before.scrollY);
-    await expect(
-      page.locator(`[data-frame] > nav a[href="${currentHref}"]`),
-      `${what}: current link aria-current`,
-    ).toHaveAttribute("aria-current", "page");
+    const currentPlace = page.locator("[data-frame] > nav [aria-current]");
+    if (currentHref === null) {
+      await expect(currentPlace, `${what}: current place`).toHaveCount(0);
+    } else {
+      await expect(currentPlace, `${what}: current place`).toHaveAttribute("href", currentHref);
+    }
     await expect(row.focusAfter, `${what}: focus`).toBeFocused();
   }
 
@@ -803,8 +835,8 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
         await route.continue();
       },
     );
-    const catalogLink = page.locator(`[data-frame] > nav a[href="${catalog}"]`);
-    await catalogLink.click();
+    await coursesMenuButton(page).click();
+    await coursesMenuItem(page, course.title).click();
     await expect
       .poll(() => heldCount, { message: "the catalog navigation request is held" })
       .toBe(1);
@@ -822,7 +854,7 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
 
     release();
     await page.waitForURL((url) => url.pathname === catalog);
-    await expect(catalogLink).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { level: 1, name: course.title })).toBeVisible();
   });
 
   test("a second press of the sidebar home link while a held handover from the catalog shows the loading state sends no request and keeps the same Skeletons (NV5, LD4)", async ({
@@ -862,56 +894,67 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     await expect(card).toBeVisible();
   });
 
-  interface SamePageLinks {
+  interface SamePage {
     path: string;
-    sidebarLink: Locator;
-    sheetLink: Locator;
+    /** The sidebar place the page marks, or null. */
+    currentHref: string | null;
+    /** What tells that the page's links have hydrated. */
+    hydrated: Locator;
+    rows: PressRow[];
   }
 
-  const SAME_PAGE_CASES: { name: string; open(page: Page): Promise<SamePageLinks> }[] = [
+  const SAME_PAGE_CASES: { name: string; open(page: Page): Promise<SamePage> }[] = [
     {
-      name: "/courses",
+      name: "/courses as it is on a click or Enter on its sidebar link",
       open: async (page) => {
         await page.goto(MY_COURSES_PATH);
+        const link = sidebarLink(page, myCoursesTitle);
+        const sheetLink = menuDialog(page).getByRole("link", { name: myCoursesTitle, exact: true });
         return {
           path: MY_COURSES_PATH,
-          sidebarLink: sidebarLink(page, myCoursesTitle),
-          sheetLink: menuDialog(page).getByRole("link", { name: myCoursesTitle, exact: true }),
+          currentHref: MY_COURSES_PATH,
+          hydrated: link,
+          rows: [
+            clickRow("sidebar link click", link),
+            enterRow("sidebar link Enter", link),
+            sheetClickRow(page, "menu Sheet link click", sheetLink),
+          ],
         };
       },
     },
     {
-      // The sidebar names a course by its course.yaml name, not its title, so the row is found by its href.
-      name: "a catalog",
+      name: "a catalog as it is on a click or Enter on its courses menu item",
       open: async (page) => {
-        const catalog = catalogPath((await repoCourse()).id);
+        const course = await repoCourse();
+        const catalog = catalogPath(course.id);
         await page.goto(catalog);
         return {
           path: catalog,
-          sidebarLink: page.locator(`[data-frame] > nav a[href="${catalog}"]`),
-          sheetLink: menuDialog(page).locator(`a[href="${catalog}"]`),
+          currentHref: null,
+          hydrated: coursesMenuButton(page),
+          rows: [
+            ...menuItemRows(page, course.title),
+            sheetClickRow(
+              page,
+              "menu Sheet link click",
+              menuDialog(page).locator(`a[href="${catalog}"]`),
+            ),
+          ],
         };
       },
     },
   ];
 
   for (const { name, open } of SAME_PAGE_CASES) {
-    test(`keeps ${name} as it is on a click or Enter on its sidebar link and a click on its menu Sheet link`, async ({
-      page,
-    }) => {
-      // Worst case of the bounded waits: hydration 6 s, three rows of a 1 s window plus two 5 s expects each, the
-      // Sheet dialog 5 s: 6 + 3 x 11 + 5 = 44 s, over Playwright's 30 s default.
+    test(`keeps ${name} and a click on its menu Sheet link`, async ({ page }) => {
+      // Worst case of the bounded waits: hydration 6 s, three rows of a 1 s window plus three 5 s expects each (the
+      // menu or the Sheet open, the current place, the focus): 6 + 3 x 16 = 54 s, over Playwright's 30 s default.
       test.setTimeout(HELD_TEST_TIMEOUT_MS);
-      const { path, sidebarLink: link, sheetLink } = await open(page);
-      // One hydration root: the menu button and the Sheet links hydrate with the sidebar.
-      await waitForHydration(link, "sidebar link hydrated before the press");
+      const { path, currentHref, hydrated, rows } = await open(page);
+      // One hydration root: the menu button and the Sheet links hydrate with the header and the sidebar.
+      await waitForHydration(hydrated, "hydrated before the press");
 
-      const rows = [
-        clickRow("sidebar link click", link),
-        enterRow("sidebar link Enter", link),
-        sheetClickRow(page, "menu Sheet link click", sheetLink),
-      ];
-      for (const row of rows) await expectPressKeepsPage(page, row, ` on ${path}`, path);
+      for (const row of rows) await expectPressKeepsPage(page, row, ` on ${path}`, currentHref);
     });
   }
 

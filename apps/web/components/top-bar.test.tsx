@@ -16,8 +16,8 @@ import { type CourseFixture, createCourseFixture } from "@/test/course-fixture";
 import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-fake";
 
 // The header as the real (app) layout renders it over a fixture root: what the banner holds, which course files
-// the layout opens for the frame's list (ADR-0009 item 2), and that the header's Sheet reads the same list the
-// sidebar does, because the layout's provider wraps the header too.
+// the layout opens for the frame's list (ADR-0009 item 2), and that the header's courses menu and Sheet read that
+// list, because the layout's provider wraps the header.
 
 const SESSION: SessionData = {
   user: { id: "user-1", email: "learner@example.com", name: "Learner" },
@@ -92,12 +92,25 @@ describe("the header of the (app) layout", () => {
     ]);
   });
 
-  // The A1 guard: with the provider around the page only, the header's Sheet falls back to the two fixed links.
-  it("Sheet of the real (app) layout lists the same places as the sidebar's list, a failing course by its id", async () => {
+  // With the provider around the page only, the header's menu and Sheet would show no course.
+  it("menu and Sheet of the real (app) layout list every course, a failing one by its id", async () => {
     const list = await fixtureList();
     expect(list.courses.some((course) => course.title === undefined)).toBe(true);
+    const courseNames = list.courses.map((course) => course.title ?? course.id);
     await renderLayout();
 
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: allCoursesLabel }), { key: "Enter" });
+    });
+    const menu = screen.getByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual([...courseNames, myCoursesTitle]);
+    await act(async () => {
+      fireEvent.keyDown(menu, { key: "Escape" });
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: menuLabel }));
     });
@@ -107,10 +120,6 @@ describe("the header of the (app) layout", () => {
       within(dialog)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual([
-      homeTitle,
-      myCoursesTitle,
-      ...list.courses.map((course) => course.title ?? course.id),
-    ]);
+    ).toEqual([learningTitle, ...courseNames, homeTitle, myCoursesTitle]);
   });
 });

@@ -36,7 +36,15 @@ import {
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { expectNoHorizontalScroll, menuButton, menuDialog, sidebar, sidebarLink } from "./frame";
+import {
+  coursesMenuButton,
+  coursesMenuItem,
+  expectNoHorizontalScroll,
+  menuButton,
+  menuDialog,
+  sidebar,
+  sidebarLink,
+} from "./frame";
 import { storeTheme } from "./theme";
 
 // The dashboard, my courses, catalog and lesson pages over tests/fixtures/course-root, against a stack whose web
@@ -103,16 +111,18 @@ async function expectBannerLinks(page: Page, isHomeCurrent: boolean): Promise<vo
   else await expect(home).not.toHaveAttribute("aria-current", /.*/);
 }
 
-test("E1 the sidebar lists the three fixture courses in root order under Главная and Мои курсы (frame AC9)", async ({
+test("E1 the courses menu lists the three fixture courses in root order before Мои курсы, the sidebar its two places (frame AC9)", async ({
   page,
 }) => {
   await page.goto("/");
 
   await expectBannerLinks(page, true);
-  await expect(sidebar(page).getByRole("link")).toHaveText([
-    homeTitle,
-    myCoursesTitle,
+  await expect(sidebar(page).getByRole("link")).toHaveText([homeTitle, myCoursesTitle]);
+  await waitForHydration(coursesMenuButton(page), "hydrated before the courses menu");
+  await coursesMenuButton(page).click();
+  await expect(page.getByRole("menuitem")).toHaveText([
     ...COURSES.map((course) => course.title),
+    myCoursesTitle,
   ]);
 });
 
@@ -126,7 +136,9 @@ for (const width of [320, 375]) {
 
     await menuButton(page).click();
 
-    const link = menuDialog(page).getByRole("link", { name: longName.title, exact: true });
+    const link = menuDialog(page)
+      .getByRole("link", { name: longName.title, exact: true })
+      .locator("span");
     await expect(link).toBeVisible();
     expect((await textLinesOf(link)).lines, "line boxes of the long course link").toBeGreaterThan(
       1,
@@ -194,14 +206,15 @@ test("C4 a course without ready lessons shows the no-visible line and Уроки
 });
 
 for (const course of [longName, stub]) {
-  test(`E4 the sidebar link of ${course.id} opens its catalog, and its first lesson line opens the lesson (lesson AC76)`, async ({
+  test(`E4 the courses menu item of ${course.id} opens its catalog, and its first lesson line opens the lesson (lesson AC76)`, async ({
     page,
   }) => {
     const lesson = firstLessonOf(course);
     await page.goto(MY_COURSES_PATH);
-    await waitForHydration(sidebarLink(page, course.title), "hydrated before the sidebar press");
+    await waitForHydration(coursesMenuButton(page), "hydrated before the courses menu");
 
-    await sidebarLink(page, course.title).click();
+    await coursesMenuButton(page).click();
+    await coursesMenuItem(page, course.title).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(course.title);
     await page
       .locator(`main a[href="${lessonPath(course.id, lesson.id)}"]`)

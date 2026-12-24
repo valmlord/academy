@@ -9,7 +9,7 @@ import {
   startLessonLabel,
 } from "../lib/copy";
 import { hasStep } from "../lib/lesson-steps/steps";
-import { catalogPath, lessonPath } from "../lib/routes";
+import { lessonPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import {
   ACTION_TIMEOUT_MS,
@@ -21,7 +21,7 @@ import {
 } from "./check-run-page";
 import { type RepoLesson, repoCatalog, repoLessons } from "./course";
 import { createConfirmedUser, useOwnBucket, waitForHydration } from "./fixtures";
-import { sidebar } from "./frame";
+import { coursesMenuButton, coursesMenuItem } from "./frame";
 import { passQuiz } from "./quiz-pass";
 import { escapeRegExp } from "./running-status";
 import { terminalLessons, trackAttaches, waitForAttach } from "./terminal-page";
@@ -118,7 +118,6 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
   await passQuiz(user.email, checkRun);
   trackAttaches(page);
   const card = page.getByRole("region", { name: nextLessonHeading });
-  const catalogLink = sidebar(page).locator(`a[href="${catalogPath(catalog.id)}"]`);
   const catalogHeading = page.getByRole("heading", { level: 1, name: catalog.title });
 
   await page.goto("/");
@@ -128,11 +127,12 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
     throw new Error(`the Card of a fresh user has no single "${startLessonLabel}" link`);
   }
   const lesson = cardLesson(await startLink.getAttribute("href"));
-  await waitForHydration(catalogLink, "the sidebar's catalog link hydrated");
+  await waitForHydration(coursesMenuButton(page), "the courses menu hydrated");
   await setReloadMarker(page);
 
   // Client navigation only from here, so the marker tells a document load.
-  await catalogLink.click();
+  await coursesMenuButton(page).click();
+  await coursesMenuItem(page, catalog.title).click();
   await expect(catalogHeading).toBeVisible();
   await expect(
     catalogRowLink(page, lesson),

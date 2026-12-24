@@ -489,15 +489,15 @@ export function toLessonView(tree: CourseTree, { module, node }: FoundLesson): L
   };
 }
 
-/** One course link of the frame's sidebar and its Sheet. */
+/** One course link of the header's courses menu and its Sheet. */
 export interface FrameCourse {
   id: string;
   name: string;
 }
 
 /**
- * The frame's course links in list order (A525-8); `null` when the root cannot be read, so the frame shows its two
- * fixed links only (F30 error states). A course whose `course.yaml` fails is named by its id (ia.md ES10).
+ * The frame's course links in list order (A525-8); `null` when the root cannot be read, so the header's menu and its
+ * Sheet show no course (F30 error states). A course whose `course.yaml` fails is named by its id (ia.md ES10).
  */
 export function toFrameCourses(list: CourseList): FrameCourse[] | null {
   if (list.kind === "root-failure") return null;
