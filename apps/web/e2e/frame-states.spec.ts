@@ -40,10 +40,11 @@ import {
 } from "./terminal-page";
 import { setTheme } from "./theme";
 
-// The frame pages in their error states on a running app (#543): dashboard AC11, my courses AC7 and catalog AC10
-// (no horizontal scroll at every width, light and dark) in the course error and progress error states, the F6
-// landings of F31 and F32 (design/flows/frame-and-steps.md) that only an error state or a staged course can produce,
-// the dashboard's mentor remarks error (dashboard AC12, #741) and the practice step's check-state error (lesson AC113).
+// The frame pages in their error states on a running app (#543): dashboard AC10, my courses AC7 and catalog AC8
+// (no horizontal scroll, at the widths of scroll-sweep.ts, light and dark) in the course error and progress error
+// states, the F6 landings of F31 and F32 (design/flows/frame-and-steps.md) that only an error state or a staged course
+// can produce, the dashboard's mentor remarks error (dashboard AC11, #741) and the practice step's check-state error
+// (lesson AC113).
 // The course tests stage their state inside the stack's web container with `docker exec -u 0` through
 // lib/course-stage.ts; the progress tests rename lesson_progress and the remarks and check-state tests (#491)
 // attempts in the DATABASE_URL database through progress-read-fault.ts; each test undoes its own change after. So the
@@ -394,7 +395,7 @@ test.describe("progress error", () => {
   });
 });
 
-// The mentor remarks read fails (#741, dashboard AC12): progress-read-fault.ts renames attempts, which on the
+// The mentor remarks read fails (#741, dashboard AC11): progress-read-fault.ts renames attempts, which on the
 // dashboard only the remarks read and the check marks read use, so the cards and the program render as without the
 // failure and only the dialogs' step dots stay empty. Here and not in mentor-remarks.spec.ts, because that spec runs in
 // the main suite, where a renamed table would break parallel specs.

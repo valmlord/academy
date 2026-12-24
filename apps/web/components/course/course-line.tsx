@@ -20,8 +20,7 @@ export interface CourseLineProps {
 }
 
 // design/flows/frame-and-steps.md "Module and course lines", proto.css `.course-line`: the line that labels the
-// course bar, the only exposed progressbar of a course; the forms with no bar are one muted line, and the progress
-// error is an icon note.
+// course bar; the forms with no bar are one muted line, and the progress error is an icon note.
 export function CourseLine({ id, line }: CourseLineProps): ReactElement {
   if (line.kind === "count") {
     return (

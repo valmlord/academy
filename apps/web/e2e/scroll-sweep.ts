@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { expectNoHorizontalScroll } from "./frame";
 import { setTheme, type Theme } from "./theme";
 
-// The widths dashboard AC11, my courses AC7 and catalog AC10 name for "no horizontal scroll".
+// The widths my courses AC7 names for "no horizontal scroll"; dashboard AC10 and catalog AC8 also name 1024, which
+// this sweep leaves out.
 const SWEEP_WIDTHS = [320, 375, 768, 1280, 1440] as const;
 const SWEEP_THEMES: readonly Theme[] = ["light", "dark"];
 const SWEEP_HEIGHT = 800;

@@ -193,7 +193,7 @@ function visibleLessonTitles(tree: CourseTree): Map<string, string> {
   return titles;
 }
 
-/** A prerequisite id that names no visible lesson is not shown (catalog AC5). */
+/** A prerequisite id that names no visible lesson is not shown. */
 function prerequisiteLinks(lesson: Lesson, titles: Map<string, string>): LessonLink[] {
   const links: LessonLink[] = [];
   for (const id of lesson.prerequisites) {
@@ -211,7 +211,7 @@ export const NO_LESSON_STATUSES: LessonStatuses = new Map();
 /** A read that found no row: the first run. */
 export const FIRST_RUN_PROGRESS: ProgressRead = { kind: "read", progress: new Map() };
 
-// Dashboard AC1: a lesson whose stored outcome is passed or not passed is finished, and never the next one.
+// A lesson whose stored outcome is passed or not passed is finished, and never the next one.
 function isLessonFinished(statuses: LessonStatuses, lessonId: string): boolean {
   const outcome = storedOutcome(statuses.get(lessonId) ?? null);
   return outcome === "passed" || outcome === "not-passed";
