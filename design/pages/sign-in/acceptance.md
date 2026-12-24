@@ -38,7 +38,7 @@ returns to; Back from sign-in leaves the page, as in the app.
 | F2.2 | the hidden `next` input, sent only when the page was reached with `?next=` (state `with-next`), kept through every later state |
 | F2.3 | the card footer holding "Войти": the same submit, which then lands on `next` |
 | F3.3 | the muted note "Вы вышли" under the h1 (state `signed-out`) |
-| F23, F25 entry | the links "Зарегистрироваться" and "Забыли пароль?" under the form (part of F1.1) |
+| F23, F25 entry | the links "Зарегистрироваться" and "Забыли пароль?" under the form (part of F1.1); from #712 "Зарегистрироваться" only while sign-up is on, so `#state-sign-up-off` has "Забыли пароль?" alone |
 | F24.2, F25.6, F29.4 | the three texts of the arrival notice (state `notice`, one shown per query) |
 | F24.3 | the F1.2-F1.4 elements; F24.1 happens on the server and has no element |
 
@@ -46,10 +46,17 @@ returns to; Back from sign-in leaves the page, as in the app.
 
 Status: ready
 
+"(#712)" and "from #712" on this page (with the prototype label "sign-up off (from #712)") and the same marks
+in `design/flows` (`auth.md` F1.1 and F1 empty states, `accounts.md` F23 Entry, the `ia.md` rows vocabulary
+"sign-up off", sign-in copy, action label "sign up", sitemap and inventory) mean from #805, the dev issue that
+builds the sign-in side of #712. Until #805 ships the app shows "Зарегистрироваться" in every state (#721), so
+AC11's sign-up-off part, AC13's "while sign-up is on" condition and AC16 apply from #805.
+
 ## Purpose
 
-Email and password (#29); from #223 the way to sign-up and password reset, the arrival notices and the
-email-confirmation errors (`auth.md` F1, `accounts.md` F24).
+Email and password (#29); from #223 the way to sign-up (from #712 only while sign-up is on, `ia.md` vocabulary
+"sign-up off") and password reset, the arrival notices and the email-confirmation errors (`auth.md` F1,
+`accounts.md` F24).
 
 ## Layout and breakpoints
 
@@ -59,7 +66,9 @@ padding `space-12` (`space-6` below 30rem), page gutter `space-4`.
 - 768: same as 1280.
 - 375: card spans the width minus the `space-4` gutters; "Войти" is full width at every size; the long
   server message wraps inside the Alert; no horizontal scroll (checked at 375).
-- From #223 the two links sit in one row under the form, at the two ends; they wrap at narrow widths.
+- From #223 the two links sit in one row under the form, at the two ends; they wrap at narrow widths. From
+  #712, with sign-up off, the row holds one link, "Забыли пароль?", at the row's start (the same row, no new
+  layout; `#state-sign-up-off`).
 
 No top bar, no "Уведомления" region (`ia.md` R3: sign-in has no `F6` cycle; `F6` keeps its browser meaning).
 
@@ -71,7 +80,7 @@ No top bar, no "Уведомления" region (`ia.md` R3: sign-in has no `F6` 
 | Field, Label, Input | "Почта" (`type="email"`, `autocomplete="username"`), "Пароль" (`type="password"`, `autocomplete="current-password"`); error text under the field |
 | Alert | the one message place above the form: `destructive` (wrong credentials, no user, not confirmed, link errors), `warning` (server unreachable, too many attempts), default with a success icon (arrival notice) |
 | Button | "Войти" (default, full width); "Повторить" and "Отправить письмо снова" (secondary, sm) inside their Alerts |
-| link | "Забыли пароль?" (`/reset-password`) and "Зарегистрироваться" (`/sign-up`), one row under the form, `text-sm` |
+| link | "Забыли пароль?" (`/reset-password`) and, from #712 only while sign-up is on, "Зарегистрироваться" (`/sign-up`), one row under the form, `text-sm` |
 | Spinner | inside "Войти" while sending |
 
 ## States
@@ -90,12 +99,13 @@ No top bar, no "Уведомления" region (`ia.md` R3: sign-in has no `F6` 
 | signed out (F3.3) | `#state-signed-out` | default form plus "Вы вышли" under the h1 |
 | arrival notice (#223) | `#state-notice` | a default Alert with a success icon above the form, not focused: "Почта подтверждена. Войдите." (`?verified=1`, F24.2); the prototype shows "Пароль изменён. Войдите с новым паролем." with `?reset=1` (F25.6) and "Аккаунт удалён" with `?deleted=1` (F29.4) |
 | email not confirmed (#223, F24) | `#state-not-confirmed` | destructive Alert with "Отправить письмо снова"; password cleared; focus on the Alert. Resend adds "Письмо отправлено снова" (any address) and refocuses the Alert. The link errors use the same Alert form: "Ссылка устарела." (`TOKEN_EXPIRED`) or "Ссылка недействительна." (`INVALID_TOKEN`, `USER_NOT_FOUND`), each with "Введите почту и отправьте письмо снова." and the same button; resend with "Почта" empty shows "Введите почту" under it |
+| sign-up off (#712) | `#state-sign-up-off` | the default state on a deploy with sign-up off (`ia.md` vocabulary): the link row holds "Забыли пароль?" alone, at its start, and there is no "Зарегистрироваться"; focus in "Почта", nothing announced. With sign-up off the link is absent in every state of this table; the prototype draws only this one, because each other state differs from its drawn twin by the same one link |
 
 ## Interactions and keyboard
 
 - Focus starts in "Почта". Tab: skip link "К содержимому" (first), "Почта", "Пароль", "Войти", from #223 "Забыли пароль?",
-  "Зарегистрироваться". Enter
-  submits from any field.
+  "Зарегистрироваться" (from #712 only while sign-up is on; with sign-up off "Забыли пароль?" is the last Tab
+  stop). Enter submits from any field.
 - Submit with an empty field: the form is not sent; focus moves to the first empty field (its label and
   error are read).
 - Submit with both fields: "Войти" becomes "Входим..." and stays focusable with `aria-disabled="true"`
@@ -127,7 +137,7 @@ No top bar, no "Уведомления" region (`ia.md` R3: sign-in has no `F6` 
 | retry | Повторить |
 | too many attempts | Слишком много попыток входа. Подождите и попробуйте снова. |
 | signed out note | Вы вышли |
-| links | Забыли пароль?; Зарегистрироваться |
+| links (the second from #712 only while sign-up is on) | Забыли пароль?; Зарегистрироваться |
 | notices | Почта подтверждена. Войдите.; Пароль изменён. Войдите с новым паролем.; Аккаунт удалён |
 | not confirmed | Почта не подтверждена. Откройте ссылку из письма или отправьте письмо снова. |
 | resend, its result | Отправить письмо снова; Письмо отправлено снова |
@@ -172,11 +182,37 @@ Sample data (not copy): `learner@example.com`.
   and then a valid one, or "Повторить" after a server error, still lands on that lesson with Проверки.
 - AC9: after "Выйти" (F3) the page shows "Вы вышли" under the h1.
 - AC10: paste into both fields works and autofill fills them; no `onpaste` blocking.
-- AC11: no horizontal scroll at 375, 768, 1280; light and dark match the prototype.
+- AC11: no horizontal scroll at 375, 768, 1280; light and dark match the prototype. From #712 this includes the
+  sign-up-off state: no horizontal scroll at 375, 768 and 1280, and it matches `#state-sign-up-off` in light and
+  dark. How a tester proves that part: (a) AC16's unit test (no link named "Зарегистрироваться", no
+  `a[href="/sign-up"]`, "Забыли пароль?" the last link in the Card); (b) shots of the prototype state
+  `sign-up-off` at 375, 768 and 1280, light and dark, each with no horizontal scroll. No app shot of this state,
+  an accepted gap, because: the app's sign-up-off state differs from the sign-up-on state, which AC11 already
+  shoots in the app, only by the absent link; the one-link row keeps the existing row (`flex flex-wrap
+  justify-between`, the `p` that holds the two links in `apps/web/components/sign-in-form.tsx`), which puts a
+  single child at the start, so there is no new layout to shoot; and no isolated stack can set
+  `ACADEMY_PUBLIC_ORIGIN`: `services/workspace/test/manual/isolated-stack.sh` passes compose only its `env -i`
+  list (`envv`), which has no such variable, and a stack built outside it is a new procedure no one has run.
 - AC12: the skip link is the first Tab stop and moves focus to `main`.
-- AC13 (#223): "Забыли пароль?" opens `/reset-password`, "Зарегистрироваться" opens `/sign-up`.
+- AC13 (#223, #712): "Забыли пароль?" opens `/reset-password`; while sign-up is on "Зарегистрироваться" opens
+  `/sign-up`.
 - AC14 (#223): `?verified=1`, `?reset=1`, `?deleted=1` show their notice above the form, not focused.
 - AC15 (#223): the correct password of an unconfirmed account, or a verify link error (`?error=`), shows its destructive Alert and no session; "Отправить письмо снова" sends a mail for the address in "Почта" and shows "Письмо отправлено снова".
+- AC16 (#712): with sign-up off the page renders no link named "Зарегистрироваться" and no link to `/sign-up`, in
+  every state; "Забыли пароль?" is the last Tab stop. With sign-up on the link is there (AC13). How a tester
+  proves it: a unit test of `app/sign-in/page.tsx` with `vi.stubEnv("ACADEMY_PUBLIC_ORIGIN",
+  "https://academy.example")` (the stub of #721's `app/sign-up/page.test.tsx`, test "redirects to sign-in on a
+  deploy with a public origin"): `queryByRole("link", { name: signUpLabel })` is null and no `a[href="/sign-up"]`
+  exists, while the "Забыли пароль?" link is there; with the origin unset and with `""` the sign-up link is there
+  with `href="/sign-up"`. The Tab claim is asserted the way the `tabOrder` helper of
+  `app/(app)/(frame)/(dashboard)/dashboard-page.test.tsx` does, because `@testing-library/user-event` is not in
+  `apps/web/package.json`: in the Card (`[data-slot="card"]`) `[tabindex]:not([tabindex="-1"])` is null, so DOM
+  order is Tab order, and the last element of the Card's `a[href], button, input` in DOM order is the link
+  "Забыли пароль?" with `href="/reset-password"`; with sign-up on the last one is "Зарегистрироваться" with
+  `href="/sign-up"`. The test goes red on two mutants: the link always rendered, and the condition inverted. The
+  build log lists `ƒ /sign-in` (dynamic), so a build without the origin cannot bake the link in. One more case:
+  the same stub with `?deleted=1` still shows "Аккаунт удалён" and no sign-up link (the F29 edge in `auth.md` F1
+  empty states).
 
 ## Open questions
 
