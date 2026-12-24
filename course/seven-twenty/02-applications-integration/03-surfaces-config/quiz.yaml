@@ -1,183 +1,110 @@
 version: 1
 questions:
-  - id: ccd-surface-claude-ai-prompt
-    type: single
-    prompt: |
-      A PM tuned a prompt in claude.ai and got nicely formatted answers. The same prompt sent through the
-      API gives plain output.
-
-      What explains the difference?
-    options:
-      - { id: a, text: "The API defaults to a smaller model than the one claude.ai uses for the same plan" }
-      - { id: b, text: "claude.ai adds its own system prompt, and API requests do not get it" }
-      - { id: c, text: "Prompt caching on the API replays the format of the first cached answer" }
-      - { id: d, text: "The API applies a hidden system prompt that asks for plain output" }
-    correct: [b]
-    explanation: |
-      "Claude's web interface (claude.ai), desktop apps, and mobile apps use a system prompt at the start
-      of every conversation ... These updates do not apply to the Claude API." Системный промпт claude.ai
-      к API не применяется. Свой system prompt API добавляет под отдельные функции, например под
-      `tools` или structured outputs, а в этом запросе их нет. Нужное поведение пишут в свой system
-      prompt и проверяют через API. Модель в API выбирает сам запрос по её ID, и тариф claude.ai на это
-      не влияет. Кэш промпта хранит префикс входа (`tools`, `system`, `messages`), а не ответы, поэтому
-      формат прошлого ответа он не повторяет.
-      Источник: System prompts release notes, https://platform.claude.com/docs/en/release-notes/system-prompts/overview; Tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions; Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-
-  - id: ccd-surface-browser-cors
-    type: single
-    prompt: |
-      A single-page app calls the Messages API straight from the browser and gets 401 "CORS requests are
-      not allowed for this Organization".
-
-      What is the fix?
-    options:
-      - { id: a, text: "Add an `Access-Control-Allow-Origin` header to the request" }
-      - { id: b, text: "Use an API key with more permissions" }
-      - { id: c, text: "Switch to message threads" }
-      - { id: d, text: "Send the request from your own back end" }
-    correct: [d]
-    explanation: |
-      Такой 401 "is not a problem with your credential": браузер добавляет заголовок `Origin`, а
-      настройка организации или workspace блокирует запросы прямо из браузера. "No change to the browser
-      request fixes it, so send the request from your own back end". Другой ключ проблему не решает,
-      потому что дело не в правах ключа, а message threads меняют только то, где хранится разговор.
-      Заодно ключ API перестаёт попадать в браузер.
-      Источник: Claude API errors, https://platform.claude.com/docs/en/api/errors
-
-  - id: ccd-surface-file-id-tenants
-    type: single
-    prompt: |
-      A multitenant SaaS lets its clients pass a `file_id` in its public API to reference their uploads.
-
-      What should the design do?
-    options:
-      - { id: a, text: "Never accept a `file_id` from clients and keep the mapping server-side per tenant" }
-      - { id: b, text: "Give each tenant its own API key and keep every tenant upload in the one shared workspace" }
-      - { id: c, text: "Set a short `expires_in_seconds` on each upload" }
-      - { id: d, text: "Validate the `file_id` format with a regex before use" }
-    correct: [a]
-    explanation: |
-      "Files are not scoped to an end user, conversation, or session. Any API key with access to a
-      workspace can access any files uploaded to that workspace." Поэтому отдельный ключ на клиента в
-      общем workspace ничего не изолирует, а корректный по формату `file_id` чужого клиента пройдёт и
-      regex. Короткий срок жизни файла только сужает окно. Документация: "Never accept `file_id` values
-      from end users or other untrusted sources"; ID файлов это серверные ссылки, а связь клиент-файл
-      хранит приложение. Файлы, которые должны быть разделены, держат в отдельных workspace.
-      Источник: Files API, https://platform.claude.com/docs/en/build-with-claude/files
-
-  - id: ccd-config-alias-per-provider
+  - id: ccd-config-leaving-chat
     type: multiple
     prompt: |
-      The committed Claude Code settings say `"model": "haiku"`. Developers use the Anthropic API, CI uses
-      Amazon Bedrock, and the outputs differ.
-
-      Which TWO are true? Select TWO.
+      Репетитор отладил помощника в чате claude.ai и переносит его в свою программу через API. Что
+      теперь должна делать сама программа? Выберите два верных варианта.
     options:
-      - { id: a, text: "Dateless IDs such as `claude-haiku-5-5` move to new snapshots over time" }
-      - { id: b, text: "Bedrock serves different weights under the same model ID" }
-      - { id: c, text: "The `haiku` alias resolves to a different model per provider" }
-      - { id: d, text: "The model environment variables should be set to specific version IDs" }
-    correct: [c, d]
-    explanation: |
-      "Aliases update over time. To pin a model version, use its full name, such as `claude-opus-5-5`, or
-      set the alias's environment variable, such as `ANTHROPIC_DEFAULT_OPUS_MODEL`." По таблице алиасов
-      Claude Code `haiku` на Anthropic API это Haiku 5.5, а на Amazon Bedrock это Haiku 4.5, так что
-      разработчики и CI работают на разных моделях. Для сторонних провайдеров раздел Pin models for
-      third-party deployments говорит: "Pin model versions before rolling out Claude Code on Amazon
-      Bedrock, Google Cloud's Agent Platform, Microsoft Foundry, Claude Platform on AWS, or Claude Models
-      on Google Cloud (Anthropic managed). Pinning lets you control when your users move to a new model."
-      Для `haiku` это `ANTHROPIC_DEFAULT_HAIKU_MODEL` с конкретным ID версии. Сам ID API закреплён:
-      "A common misconception is that dateless model IDs ... behave as evergreen pointers ... That is
-      not the case", и "Model weights are fixed for a given ID". Заметное расхождение на одном ID
-      документация объясняет изменениями обслуживающей инфраструктуры, а не весами.
-      До Claude 4.6: ID были с датой (`claude-haiku-4-5-20251001`), а алиасы 4.5 в API указывали на
-      последний снимок своей версии.
-      Источник: Claude Code model configuration, https://code.claude.com/docs/en/model-config; Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
-
-  - id: ccd-config-local-settings
-    type: single
-    prompt: |
-      A permission rule in `settings.local.json` works on a developer's laptop, but not in the CI job or in
-      teammates' sessions.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Move it to the user settings file" }
-      - { id: b, text: "Restate it in CLAUDE.md" }
-      - { id: c, text: "Move it to the committed project `settings.json`" }
-      - { id: d, text: "Ask Claude to save the rule in its auto memory" }
-    correct: [c]
-    explanation: |
-      `settings.local.json` действует только у вас в этом проекте, и Claude Code держит его вне git,
-      поэтому CI и коллеги его не видят. Файл `settings.json` проекта коммитят, "so everyone who clones the
-      repository gets the same permissions, hooks, and plugin settings". Пользовательский файл в домашней
-      папке тоже есть только на одной машине. CLAUDE.md и auto memory это контекст, а не правило: "They
-      aren't enforced configuration. To block an action regardless of what Claude decides, use a PreToolUse
-      hook". К тому же `--bare` в CI пропускает "auto memory, and CLAUDE.md".
-      Источник: Claude Code settings, https://code.claude.com/docs/en/settings; How Claude remembers your project, https://code.claude.com/docs/en/memory; Run Claude Code programmatically, https://code.claude.com/docs/en/headless
-
-  - id: ccd-config-ci-bare
-    type: single
-    prompt: |
-      A CI job runs `claude -p` over pull requests from forks. It must not run hooks or MCP servers that
-      the repository defines.
-
-      What should the job do?
-    options:
-      - { id: a, text: "Rely on the folder trust prompt" }
-      - { id: b, text: "Run with `--bare`" }
-      - { id: c, text: "Add \"do not run hooks\" to CLAUDE.md" }
-      - { id: d, text: "Add `--max-turns 1`" }
-    correct: [b]
-    explanation: |
-      "If you omit `--bare`, `claude -p` runs the hooks in a project's `.claude/settings.json` and connects
-      the MCP servers in its `.mcp.json`, even in a folder you've never trusted. You see no workspace trust
-      dialog". `--bare` пропускает автоматическую загрузку "hooks, skills, custom commands, subagents, MCP
-      servers, auto memory, and CLAUDE.md". Строка в CLAUDE.md хуки не останавливает, а `--max-turns`
-      ограничивает число ходов, но не то, что загружается при старте. `--bare` пропускает и CLAUDE.md,
-      поэтому критерии ревью в таком CI передают другим путём, например в самом промпте.
-      Источник: Run Claude Code programmatically, https://code.claude.com/docs/en/headless
-
-  - id: ccd-config-plugin-dependency
-    type: multiple
-    prompt: |
-      A plugin calls an MCP tool from a dependency plugin. The dependency's next release renames that tool.
-
-      Which TWO are true? Select TWO.
-    options:
-      - { id: a, text: "Without a version constraint the plugin accepts any new release of the dependency" }
-      - { id: b, text: "A dependency stays at the version installed at first publish" }
-      - { id: c, text: "A constraint such as `~2.1.0` resolves to the highest release tag that satisfies it" }
-      - { id: d, text: "Two plugins requiring `~2.1` and `~3.0` of one dependency get both versions side by side" }
+      - { id: a, text: "Передавать правила для модели в поле `system`" }
+      - { id: b, text: "Отключать в запросе системный промпт claude.ai" }
+      - { id: c, text: "Присылать прошлые реплики с каждым запросом" }
+      - { id: d, text: "Держать правила в файле `CLAUDE.md` рядом с кодом" }
     correct: [a, c]
     explanation: |
-      "Without a version constraint, your plugin accepts any new release of a dependency. If that release
-      renames an MCP tool your plugin calls, your plugin breaks for everyone who updates." С ограничением
-      вида `~2.1.0` Claude Code ищет "the highest `secrets-vault--v` tag that satisfies `~2.1.0`", то есть
-      самый новый подходящий тег. Две разные версии одной зависимости рядом не ставятся: при диапазонах
-      `~2.1` и `~3.0` установка второго плагина падает с "has conflicting version requirements".
-      Зафиксировать версию полностью можно ограничением `=2.1.0`.
-      Источник: Plugin dependencies, https://code.claude.com/docs/en/plugins/dependencies
+      В чате claude.ai сам добавлял свои инструкции (system prompt) и хранил разговор. Через API модель
+      получает то, что пришлёт программа, поэтому и правила, и прошлые реплики теперь на ней. Отключать
+      нечего: системный промпт claude.ai в API не попадает. А `CLAUDE.md` при запуске читает Claude
+      Code, API этот файл не увидит.
 
-  - id: ccd-config-agent-version-pin
+  - id: ccd-config-my-model-only
     type: single
     prompt: |
-      On Managed Agents, an update to an agent's system prompt must reach staging sessions, while
-      production sessions keep the tested version.
-
-      What should the team do?
+      В репозитории кулинарной школы модель для всех записана в `.claude/settings.json`. Нина хочет
+      надолго перейти на другую модель, но только у себя и только в этом проекте. Где её указать?
     options:
-      - { id: a, text: "Pass the agent ID as a string to pin the first session's version" }
-      - { id: b, text: "Paste the prompt into each session's first user message" }
-      - { id: c, text: "Send the tested `version` number with each agent update request" }
-      - { id: d, text: "Create production sessions with the agent pinned to a specific version" }
+      - { id: a, text: "В `CLAUDE.local.md` проекта" }
+      - { id: b, text: "В `ANTHROPIC_MODEL`, в настройках терминала" }
+      - { id: c, text: "В команде запуска, через `--model`" }
+      - { id: d, text: "В `.claude/settings.local.json`" }
     correct: [d]
     explanation: |
-      Агент это версионируемая конфигурация: "The `version` starts at 1 and increments each time an update
-      changes the agent". "To pin a session to a specific agent version, pass an object. This lets you
-      control exactly which version runs and stage rollouts of new versions independently." Строка с ID
-      агента ничего не закрепляет: "passing in the `agent` ID as a string creates the session with the
-      latest agent version". `version` в запросе на обновление это проверка конкурентной записи (при
-      несовпадении 409), а не выбор версии для сессий. Промпт в первом сообщении пользователя не
-      останавливает обновление: сессия по строке ID всё равно получит новый system prompt агента.
-      Источник: Agent setup, https://platform.claude.com/docs/en/managed-agents/agent-setup; Sessions, https://platform.claude.com/docs/en/managed-agents/sessions
+      `settings.local.json` действует у одного человека в одном проекте, и модель в нём важнее модели из
+      общего файла. `CLAUDE.local.md` тоже личный, но это текст для модели, а не настройка. Переменная
+      из настроек терминала подействует и в других проектах, которые Нина откроет из него. А `--model`
+      действует только на один запуск.
+
+  - id: ccd-config-rule-only-here
+    type: single
+    prompt: |
+      Олег добавил правило `deny` для файла `doses.csv` в личные настройки на своём ноутбуке. У него
+      Claude Code больше не может править этот файл, а у коллег и в CI может. Как сделать, чтобы то же
+      правило действовало везде?
+    options:
+      - { id: a, text: "Записать запрет словами в общий `CLAUDE.md`" }
+      - { id: b, text: "Закоммитить это правило в общем `settings.json`" }
+      - { id: c, text: "Попросить коллег добавить правило в свои личные настройки" }
+      - { id: d, text: "Попросить коллег забрать последний коммит Олега" }
+    correct: [b]
+    explanation: |
+      Общий `settings.json` лежит в git, и вместе с репозиторием правило придёт к коллегам и в CI.
+      `CLAUDE.md` тоже дойдёт до всех, но это текст для модели, а не настройка: правила `deny` в нём не
+      будет. Личные настройки коллег до CI не дойдут, и там запрета не будет. А в последнем коммите
+      Олега правила нет: оно только на его ноутбуке.
+
+  - id: ccd-config-one-run
+    type: single
+    prompt: |
+      На сервере CI задана переменная `ANTHROPIC_MODEL` с моделью A, а в `settings.json` стоит модель B.
+      Одну проверку нужно запустить с моделью C. Другие проверки идут на сервере одновременно с ней и
+      должны остаться на A. Что сделать?
+    options:
+      - { id: a, text: "Добавить к её команде `--model C`" }
+      - { id: b, text: "Поменять переменную на C, а потом вернуть A" }
+      - { id: c, text: "Записать C в `settings.json`, а потом вернуть B" }
+      - { id: d, text: "Записать C на сервере в `settings.local.json`" }
+    correct: [a]
+    explanation: |
+      `--model` важнее и переменной, и файлов, а действует только на один запуск. Если на время поменять
+      переменную, на модель C перейдут и соседние проверки. Записи в файлах ничего не изменят, ни в
+      общем, ни в локальном: переменная сильнее обоих, и проверка пойдёт с моделью A.
+      Источник: Claude Code, Model configuration.
+
+  - id: ccd-config-moves-by-itself
+    type: multiple
+    prompt: |
+      Claude Code в CI проверяет расписание спортклуба. Плагины сервер каждый раз ставит заново. В
+      пятницу ответы изменились, хотя в репозитории и на сервере никто ничего не менял. На этой неделе
+      вышли новые модели и новые выпуски плагинов. Какие настройки могли сами дать новое поведение?
+      Выберите два верных варианта.
+    options:
+      - { id: a, text: "Полный ID модели, которая уже не самая новая" }
+      - { id: b, text: "Модель, записанная словом `sonnet`" }
+      - { id: c, text: "Зависимость плагина с версией `=2.1.0`" }
+      - { id: d, text: "Зависимость плагина, у которой нет версии" }
+    correct: [b, d]
+    explanation: |
+      `sonnet` это короткое имя (alias): со временем оно переходит на более новую модель, а строка в
+      файле остаётся прежней. Для зависимости без версии подойдёт любой новый выпуск, а сервер ставит
+      плагины заново, поэтому сразу получает свежий. Полный ID означает одну и ту же модель, даже когда
+      вышла следующая. А `=2.1.0` держит ровно этот выпуск.
+      Источник: Claude Code, Model configuration и Plugin dependencies.
+
+  - id: ccd-config-photo-lab-file
+    type: single
+    prompt: |
+      Фотолаборатория хранит снимки всех клиентов в Files API, в одном workspace. Приложение клиента
+      присылает на ваш сервер `file_id`, а сервер подставляет его в запрос к модели. Как не дать клиенту
+      открыть чужой снимок?
+    options:
+      - { id: a, text: "Проверять, что файл лежит в вашем workspace" }
+      - { id: b, text: "Обращаться к API с отдельным ключом для каждого клиента" }
+      - { id: c, text: "Брать `file_id` клиента из своей базы" }
+      - { id: d, text: "Просить клиентов никому не показывать свой `file_id`" }
+    correct: [c]
+    explanation: |
+      Клиент может прислать чужой `file_id`, поэтому верить ему нельзя. Сервер сам хранит, какой файл
+      чей, и берёт id из своей базы. Чужой снимок лежит в том же workspace, и проверка его пропустит.
+      Отдельные ключи не помогут: любой ключ этого workspace открывает все его файлы. А просьба хранить
+      id в секрете ничего не проверяет: сервер по-прежнему откроет любой, который ему прислали.
+      Источник: Claude API, Files API.

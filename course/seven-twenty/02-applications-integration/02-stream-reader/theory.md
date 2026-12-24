@@ -1,150 +1,398 @@
-# Поток событий Messages API
+# Поток событий: как понять, что ответ дошёл целиком
 
-## Проблема
+Мы сделали приложение, которое на ночь рассказывает ребёнку сказку. Слова появляются на планшете одно за
+другим, иногда между ними всплывает картинка, а в конце загорается слово "Конец".
 
-Внутренняя панель показывает ответы модели, которые приходят потоком, и ставит рядом статус.
-Пользователи жалуются: у ответа стоит "complete", а текст обрывается на полуслове.
+Однажды вечером на экране осталось вот это:
 
-Читатель потока был таким:
+```text
+Жила-была лиса. Однажды ночью её фонарик
+Конец
+```
+
+Что стало с фонариком, никто не узнал. Но приложение уверено, что сказка закончилась. Вот его программа:
 
 ```python
-text = ""
-for event in events:
+from tale import broken
+
+for event in broken:
     if event["type"] == "content_block_delta":
-        text += event["delta"]["text"]
-status = "complete"  # the loop ended, so the answer must be done
+        print(event["delta"]["text"], end="")
+print("\nКонец")
 ```
 
-Обрыв соединения посреди потока не присылает никакого события. Страница Handle errors: "The
-connection drops in mid-stream: No error event arrives". Что при этом увидит код, зависит от SDK;
-страница Claude API errors расписывает это в разделе SDK error types. В Python SDK обрыв поднимает транспортную
-ошибку (`httpx2.TransportError`). В PHP SDK поток может просто закончиться: "If the server closes
-the connection in mid-stream, the stream ends with no error. Check that a `message_stop` event
-arrived." Тогда итератор кончается, цикл выходит, и код выше записывает "complete".
+`broken` - это запись того вечера, всё, что программа получила от модели. Файл `tale.py` с записями
+целиком есть в конце страницы.
 
-Правило курса: ответ готов только после `message_stop`. Поток, который кончился без него,
-оборван, и его текст нельзя показывать как ответ. Так читатель не зависит от того, как его клиент
-сообщает об обрыве.
-
-Урок служит двум навыкам домена 2 по гайду: Messages API Mechanics (streaming, stop reasons) и
-Integration Resilience (терминальные события).
-
-## Порядок событий
-
-Документация описывает поток так:
-
-1. `message_start`: объект `Message` с пустым `content`; `stop_reason` здесь `null`.
-2. Блоки контента. У каждого `content_block_start`, сколько угодно `content_block_delta` и
-   `content_block_stop`. `index` блока совпадает с его позицией в итоговом массиве `content`.
-3. Один или несколько `message_delta`: изменения верхнего уровня, в том числе `stop_reason`.
-4. `message_stop`: конец сообщения.
-
-Кроме того, в потоке могут быть `ping` в любом количестве. И ещё: "new event types may be added, and
-your code should handle unknown event types gracefully". Неизвестный тип читатель пропускает и
-читает дальше.
-
-## Пример: бот погоды
-
-Ответ с одним текстовым блоком и вызовом инструмента `get_forecast`, уже разобранный в словари:
+Почему в программе цикл? Модель пишет сказку не мгновенно, а ребёнок не станет ждать перед пустым экраном.
+Поэтому в запросе (имя модели опущено) есть поле `stream`:
 
 ```json
-{"type": "message_start", "message": {"role": "assistant", "content": [], "stop_reason": null, "usage": {"input_tokens": 412, "output_tokens": 2}}}
-{"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}
-{"type": "ping"}
-{"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Checking the forecast"}}
-{"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": " for Lisbon."}}
-{"type": "content_block_stop", "index": 0}
-{"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "toolu_7", "name": "get_forecast", "input": {}}}
-{"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": "{\"city\": \"Lis"}}
-{"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": "bon\", \"days\": 3}"}}
-{"type": "content_block_stop", "index": 1}
-{"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": null}, "usage": {"output_tokens": 48}}
-{"type": "message_stop"}
+{"max_tokens": 500, "stream": true,
+ "messages": [{"role": "user", "content": "Расскажи сказку про лису"}]}
 ```
 
-Что из этого следует:
+`"stream": true` значит "присылай ответ кусочками, пока пишешь". Это называют потоковой передачей
+(streaming).
 
-- **`content_block_stop` закрывает один блок**, а не сообщение. После первого `content_block_stop`
-  здесь идёт ещё целый блок `tool_use`.
-- **Текст собирается по `index`**: `text_delta` с `index: 0` дописывается в блок 0.
-- **`input_json_delta` это куски строки**, а не JSON. Документация: "the deltas are *partial JSON
-  strings*, whereas the final `tool_use.input` is always an *object*". Куски одного блока склеивают
-  и разбирают, когда пришёл `content_block_stop` этого блока. `input: {}` в `content_block_start`
-  это ещё не результат.
-- **`stop_reason` только в `message_delta`**: "`null` in the initial `message_start` event; Provided
-  in the `message_delta` event; Not provided in any other events."
-- **`usage` в `message_delta` накопительный**: "The token counts shown in the `usage` field of the
-  `message_delta` event are *cumulative*." Берут последнее значение, а не сумму. В `message_start`
-  приходят начальные счётчики (`input_tokens` и поля кэша); итоговые значения в последнем
-  `message_delta`. В примере с web search на той же странице `input_tokens` в `message_start`
-  меньше, чем в итоговом `message_delta`.
-- **`ping` ничего не меняет**: его пропускают.
+Кусочки кончились, и программа решила, что сказке конец. Посмотрим, как это бывает в удачный вечер.
 
-Некоторые блоки приходят целиком, без delta: `redacted_thinking`, результаты серверных
-инструментов (например `web_search_tool_result`). Их содержимое уже есть в `content_block_start`.
+## Что приходит в удачный вечер
 
-## Ошибка внутри потока
+Запись `good` - короткая сказка, которая дошла целиком. Функция `show_log` из того же файла печатает всё, что
+пришло, построчно: номер, тип и остальные поля.
 
-API может прислать ошибку прямо в потоке:
+```python
+from tale import good, show_log
 
-```json
-{"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
+show_log(good)
 ```
 
-Обычно это соответствовало бы HTTP 529, но здесь статус ответа уже 200 (поток начался) или его нет
-вовсе. Handle errors: "a branch for one status or for one code's class doesn't catch it. Instead,
-check its `error.type`". Страница Claude API errors: "The SDK doesn't retry an error in a
-stream." Повтор, если он нужен,
-делает ваш код. При работе через SDK само событие вы не увидите: SDK закрывает поток, и код,
-который его читает, получает исключение.
+```text
+ 1 message_start        {"message": {"content": [], "stop_reason": null, "usage": {"output_tokens": 1}}}
+ 2 content_block_start  {"index": 0, "content_block": {"type": "text", "text": ""}}
+ 3 content_block_delta  {"index": 0, "delta": {"type": "text_delta", "text": "Лиса зажгла фонарик. "}}
+ 4 content_block_delta  {"index": 0, "delta": {"type": "text_delta", "text": "И все уснули."}}
+ 5 content_block_stop   {"index": 0}
+ 6 message_delta        {"delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 14}}
+ 7 message_stop
+```
 
-## Что делать с неполным ответом
+Каждую такую строку называют событием, а все вместе - потоком. Прочитаем их сверху вниз.
 
-- **Обрыв без `message_stop`**: ответ не готов. Текст не показывают как ответ.
-- **Продолжение текста**: на Claude 4.6 и новее "instead of placing the partial response in an
-  assistant message, add a user message that instructs the model to continue". До 4.6 частичный
-  текст клали последним сообщением `assistant`; сейчас это prefill и 400. Принимает ли API prefill,
-  зависит от модели, а не от версии API.
-- **Блоки `tool_use` и `thinking` частично не восстанавливаются**: "You can resume streaming from the
-  most recent text block."
-- **Structured outputs и strict tools**: Streaming messages: "A stream with structured outputs or
-  strict tools is the exception. If it's interrupted, don't continue from the partial output.
-  Discard it and send the request again."
-- **Resumable Messages (beta, заголовок `resumption-2026-10-08`)**: `content_block_stop` может
-  прийти с `incomplete: true`. Такой блок не входит в итоговый `content`, его не разбирают. Потоки
-  практики Resumable Messages не используют, и `read_stream` поле `incomplete: true` не обрабатывает
-  (его собственный статус `"incomplete"` это другое).
-- **`refusal` в потоке**: перед отказом может прийти часть текста. Streaming refusals: "The declined
-  turn affects the rest of the conversation. While it stays in the history, later requests to the
-  same model keep getting refusals." И дальше: "Check the stop reason when the stream ends. On a
-  refusal, replace the partial text with a message and remove the declined turn from the history."
-  Частичный текст не используют как ответ. Чтобы всё же получить ответ, продолжают на другой
-  модели: серверный fallback повторяет запрос внутри API, клиентский в SDK, и оба добавляют события
-  второй модели в уже открытый поток. На Claude Haiku 5.5 серверного fallback нет, а клиентский
-  повторяет в потоке только часть отказов.
+Строка 1: ответ начался. В нём пока нет ни одного блока, и `stop_reason` пустой, ведь модель ещё не
+остановилась.
 
-## Другие платформы
+Строки 2-5: один блок с текстом. Он открылся пустым, получил два кусочка и закрылся. Слово `delta` значит
+"добавка": то, что нужно дописать к уже полученному.
 
-Bedrock `bedrock-runtime` отдаёт поток в кодировке AWS event-stream, а не обычным SSE. Google Cloud
-(Google managed) стримит через отдельный endpoint `:streamRawPredict`. Сами события Messages API те
-же.
+Строка 6: добавка ко всему ответу. Здесь появился знакомый `stop_reason`.
 
-## Частые ошибки
+Строка 7: ответ закончен, больше ничего не придёт.
 
-- Считать сообщение законченным на `content_block_stop`, на конце итератора или на непустом
-  `stop_reason`.
-- Брать `stop_reason` из `message_start`.
-- Складывать `output_tokens` из нескольких `message_delta`.
-- Падать на неизвестном типе события.
-- Ветвиться по `delta.type`, не посмотрев на тип самого события.
-- Разбирать каждый `partial_json` отдельно.
-- Показывать текст усечённого, отклонённого или оборванного ответа как готовый.
+Наша программа из всего этого смотрит только на строки 3 и 4. Что же было в плохой вечер?
 
-## Что в практике
+## Какой строки не хватает
 
-Сразу после теории будет квиз: он проверит правила чтения потока из этой теории в пунктах
-экзамена. Практика откроется после него.
+```text
+ 1 message_start        {"message": {"content": [], "stop_reason": null, "usage": {"output_tokens": 1}}}
+ 2 content_block_start  {"index": 0, "content_block": {"type": "text", "text": ""}}
+ 3 content_block_delta  {"index": 0, "delta": {"type": "text_delta", "text": "Жила-была лиса. "}}
+ 4 content_block_delta  {"index": 0, "delta": {"type": "text_delta", "text": "Однажды ночью "}}
+ 5 content_block_delta  {"index": 0, "delta": {"type": "text_delta", "text": "её фонарик"}}
+```
 
-Вы пишете `read_stream`: функцию, которая читает уже разобранные события и возвращает
-`StreamResult` со статусом, `stop_reason`, токенами, блоками и текстом. Семь требований и способ
-проверки описаны в задании.
+Начинается всё так же, а после "её фонарик" пусто. Связь пропала, и `message_stop` не пришёл.
+
+Может, хватило бы дождаться `content_block_stop`? Посмотрите на удачный вечер: после этой строки пришли ещё
+две. Она закрывает один блок, а блоков в ответе бывает несколько. Весь ответ закрывает только
+`message_stop`. Такое событие называют терминальным (terminal event), то есть последним.
+
+Пусть программа его запомнит:
+
+```python
+from tale import broken
+
+finished = False
+for event in broken:
+    if event["type"] == "content_block_delta" and event["delta"]["type"] == "text_delta":
+        print(event["delta"]["text"], end="")
+    elif event["type"] == "message_stop":
+        finished = True
+print("\nКонец" if finished else "\nСказка оборвалась")
+```
+
+Заодно мы проверяем, что в кусочке именно текст: скоро встретится кусочек другого вида.
+
+```text
+Жила-была лиса. Однажды ночью её фонарик
+Сказка оборвалась
+```
+
+В жизни обрыв выглядит по-разному. Библиотека Anthropic для Python бросит исключение, а где-то поток
+просто кончится, как у нас. Правило подходит для обоих случаев: нет `message_stop`, значит, ответ не готов.
+
+А если `message_stop` пришёл, можно зажигать "Конец"?
+
+## Все строки на месте, а сказки нет
+
+Возьмём ещё один вечер, `cut`. Пять первых строк в нём те же, но дальше есть и остальные:
+
+```text
+ 6 content_block_stop   {"index": 0}
+ 7 message_delta        {"delta": {"stop_reason": "max_tokens"}, "usage": {"output_tokens": 20}}
+ 8 message_stop
+```
+
+Замените в программе `broken` на `cut` в двух местах, в `import` и в `for`. Она снова зажжёт "Конец" после
+слов "её фонарик".
+
+Поток на этот раз дошёл весь. Но в строке 7 стоит `max_tokens`: модель упёрлась в лимит и не дописала. Про
+`message_stop` программа спросила, а про причину остановки нет.
+
+Научим её помнить и причину. До цикла добавим `reason = None`, в цикл ещё одну ветку, а конец
+перепишем:
+
+```python
+    elif event["type"] == "message_delta":
+        reason = event["delta"]["stop_reason"]
+
+if not finished:
+    print("\nСказка оборвалась")
+elif reason == "end_turn":
+    print("\nКонец")
+else:
+    print(f"\nЕщё не конец: {reason}")
+```
+
+Для `cut` она напечатает:
+
+```text
+Жила-была лиса. Однажды ночью её фонарик
+Ещё не конец: max_tokens
+```
+
+В строке 7 есть ещё число токенов, 20. Это счёт с начала ответа, а не за последний кусочек. Событий
+`message_delta` бывает и несколько, тогда берите число из последнего и ничего не складывайте.
+
+Теперь дадим программе вечер с картинкой, `picture`:
+
+```text
+Жила-была лиса. Вот она:
+Ещё не конец: tool_use
+```
+
+И это верно: модель хочет показать лису и просит инструмент `show_picture`. Но какую картинку ей нужно, на
+экране не видно. Поищем в записи.
+
+## Просьба, разрезанная на куски
+
+```text
+ 1 message_start        {"message": {"content": [], "stop_reason": null, "usage": {"output_tokens": 1}}}
+ 2 content_block_start  {"index": 0, "content_block": {"type": "text", "text": ""}}
+ 3 content_block_delta  {"index": 0, "delta": {"type": "text_delta", "text": "Жила-была лиса. "}}
+ 4 content_block_delta  {"index": 0, "delta": {"type": "text_delta", "text": "Вот она:"}}
+ 5 ping
+ 6 content_block_stop   {"index": 0}
+ 7 content_block_start  {"index": 1, "content_block": {"type": "tool_use", "id": "call_1", "name": "show_picture", "input": {}}}
+ 8 content_block_delta  {"index": 1, "delta": {"type": "input_json_delta", "partial_json": "{\"animal\": \"ли"}}
+ 9 stream_note          {"index": 1}
+10 content_block_delta  {"index": 1, "delta": {"type": "input_json_delta", "partial_json": "са\"}"}}
+11 content_block_stop   {"index": 1}
+12 message_delta        {"delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 31}}
+13 message_stop
+```
+
+Просьба начинается в строке 7. Инструмент назван, а `input` пустой. Данные для него приходят позже, в
+строках 8 и 10, и тоже кусочками. Только это уже не слова сказки, а куски JSON, поэтому они лежат в поле
+`partial_json`, "часть JSON".
+
+Разберём первый кусок сразу, `json.loads('{"animal": "ли')`:
+
+```text
+JSONDecodeError: Unterminated string starting at: line 1 column 12 (char 11)
+```
+
+Конечно: строка в нём не закрыта. Сначала куски нужно склеить, а разобрать их, когда закроется их блок, то
+есть в строке 11.
+
+А как понять, чей это кусок? По полю `index`, это номер блока в ответе. У текста сказки номер 0, у просьбы
+номер 1. Заведём для кусков словарь, где ключ - этот номер:
+
+```python
+import json
+
+from tale import picture
+
+inputs = {}
+for event in picture:
+    if event["type"] == "content_block_delta" and event["delta"]["type"] == "input_json_delta":
+        index = event["index"]
+        inputs[index] = inputs.get(index, "") + event["delta"]["partial_json"]
+    elif event["type"] == "content_block_stop" and event["index"] in inputs:
+        print("show_picture", json.loads(inputs[event["index"]]))
+```
+
+```text
+show_picture {'animal': 'лиса'}
+```
+
+Просьба собрана: нужна лиса. Инструмент у нас один, поэтому его имя мы просто вписали в `print`. Запускает
+его и возвращает результат уже агентный цикл.
+
+Две строки этой записи мы молча пропустили, 5 и 9. Не зря ли?
+
+## Что можно пропустить, а что нет
+
+`ping` ничего не добавляет к ответу. Таких событий в потоке может быть сколько угодно.
+
+`stream_note` мы выдумали. Так выглядит для программы любое событие, которого она не знает: в API со
+временем появляются новые типы. Знакомый `index` внутри ничего не меняет. Сначала смотрите на тип события,
+и если он незнаком, идите дальше.
+
+Но бывает редкое событие, мимо которого пройти нельзя. Вот запись `overloaded`, без двух первых строк:
+
+```text
+ 3 content_block_delta  {"index": 0, "delta": {"type": "text_delta", "text": "Жила-была "}}
+ 4 error                {"error": {"type": "overloaded_error", "message": "Overloaded"}}
+```
+
+Сервер перегружен, и продолжения в этом потоке не будет. Увидеть это по HTTP-статусу нельзя: статус 200
+пришёл раньше, чем начался текст. Причину называет `type` внутри `error`.
+
+Если вы читаете поток через библиотеку Anthropic (SDK), вместо этого события вы получите исключение. Сама
+она такой запрос не повторит, это решает ваш код.
+
+А на экране уже горит "Жила-была". Что делать с этими словами?
+
+## Половина сказки
+
+Зажигать под ними "Конец" нельзя. Но и выбрасывать не обязательно: текст можно продолжить. Документация
+советует повторить запрос и добавить в него сообщение `user`, где процитировано то, что дошло:
+
+```python
+{"role": "user", "content": "Твой ответ оборвался. Вот что дошло: "
+                            "'Жила-была лиса. Однажды ночью её фонарик'. Продолжи с этого места."}
+```
+
+Вечер `cut` на экране такой же, но его продолжают как объявление из прошлого урока: `content` целиком в
+реплике `assistant`, потом просьба продолжить. Там ответ пришёл весь, с причиной остановки, и его можно
+вернуть как есть. После обрыва целого ответа нет, есть только собранные слова, и вы их цитируете.
+
+Оборванную просьбу к инструменту не продолжить. От неё могло дойти `{"animal": "ли`, а это и лиса, и лисёнок.
+Угадывать не нужно: выбросьте половину просьбы и спросите модель снова.
+
+Соберём всё в одну программу. "Конец" она зажигает, только когда на оба вопроса ответ "да": пришёл ли
+`message_stop` и равен ли `stop_reason` значению `end_turn`.
+
+```python
+import json
+
+from tale import broken, cut, good, overloaded, picture
+
+
+def tell(events):
+    inputs = {}
+    reason = None
+    finished = False
+    for event in events:
+        kind = event["type"]
+        if kind == "content_block_delta":
+            index, delta = event["index"], event["delta"]
+            if delta["type"] == "text_delta":
+                print(delta["text"], end="")
+            elif delta["type"] == "input_json_delta":
+                inputs[index] = inputs.get(index, "") + delta["partial_json"]
+        elif kind == "content_block_stop" and event["index"] in inputs:
+            print("\nshow_picture", json.loads(inputs[event["index"]]), end="")
+        elif kind == "message_delta":
+            reason = event["delta"]["stop_reason"]
+        elif kind == "message_stop":
+            finished = True
+        elif kind == "error":
+            print("\nОшибка:", event["error"]["type"], end="")
+            break
+
+    if not finished:
+        print("\nСказка оборвалась")
+    elif reason == "end_turn":
+        print("\nКонец")
+    else:
+        print(f"\nЕщё не конец: {reason}")
+
+
+for evening in (good, broken, cut, picture, overloaded):
+    tell(evening)
+    print()
+```
+
+Вот все пять вечеров подряд:
+
+```text
+Лиса зажгла фонарик. И все уснули.
+Конец
+
+Жила-была лиса. Однажды ночью её фонарик
+Сказка оборвалась
+
+Жила-была лиса. Однажды ночью её фонарик
+Ещё не конец: max_tokens
+
+Жила-была лиса. Вот она:
+show_picture {'animal': 'лиса'}
+Ещё не конец: tool_use
+
+Жила-была 
+Ошибка: overloaded_error
+Сказка оборвалась
+```
+
+"Конец" загорелся один раз, под сказкой, которую модель дописала и которая дошла до планшета целиком.
+
+## Справка
+
+**Блоки без кусочков.** Результат инструмента, который Anthropic запускает сама (например, веб-поиска),
+приходит целиком уже в `content_block_start`.
+
+**Ответ по схеме.** Если вы просили JSON по схеме или инструмент со `strict` (вход строго по схеме),
+оборванный поток не продолжают, а отправляют запрос заново. Блок такого инструмента может остаться без
+`content_block_stop`, поэтому запускайте инструмент, только когда `stop_reason` равен `tool_use`.
+
+**Отказ.** `refusal` может прийти, когда часть текста уже на экране. Замените этот текст сообщением и
+уберите из истории вопрос, на который модель отказалась отвечать, и начало её ответа. Иначе отказы будут
+повторяться.
+
+**SDK.** Библиотека умеет сама прочитать события и собрать ответ. Проверять `stop_reason` всё равно вам.
+
+Чтобы запустить примеры, сохраните этот файл как `tale.py`, а программу положите рядом. Нужен только
+Python, API-ключ и интернет не понадобятся.
+
+```python
+import json
+
+
+def begin(index, block):
+    return {"type": "content_block_start", "index": index, "content_block": block}
+
+
+def piece(index, kind, field, value):
+    return {"type": "content_block_delta", "index": index, "delta": {"type": kind, field: value}}
+
+
+def text(*pieces):
+    return [begin(0, {"type": "text", "text": ""})] + [piece(0, "text_delta", "text", p) for p in pieces]
+
+
+def close(index):
+    return {"type": "content_block_stop", "index": index}
+
+
+def finish(reason, tokens):
+    return [{"type": "message_delta", "delta": {"stop_reason": reason},
+             "usage": {"output_tokens": tokens}},
+            {"type": "message_stop"}]
+
+
+START = {"type": "message_start",
+         "message": {"content": [], "stop_reason": None, "usage": {"output_tokens": 1}}}
+
+good = [START, *text("Лиса зажгла фонарик. ", "И все уснули."), close(0), *finish("end_turn", 14)]
+broken = [START, *text("Жила-была лиса. ", "Однажды ночью ", "её фонарик")]
+cut = [*broken, close(0), *finish("max_tokens", 20)]
+picture = [
+    START, *text("Жила-была лиса. ", "Вот она:"), {"type": "ping"}, close(0),
+    begin(1, {"type": "tool_use", "id": "call_1", "name": "show_picture", "input": {}}),
+    piece(1, "input_json_delta", "partial_json", '{"animal": "ли'),
+    {"type": "stream_note", "index": 1},
+    piece(1, "input_json_delta", "partial_json", 'са"}'),
+    close(1), *finish("tool_use", 31)]
+overloaded = [START, *text("Жила-была "),
+              {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}]
+
+
+def show_log(events):
+    for number, event in enumerate(events, 1):
+        fields = {key: value for key, value in event.items() if key != "type"}
+        details = json.dumps(fields, ensure_ascii=False) if fields else ""
+        print(f"{number:2} {event['type']:20} {details}".rstrip())
+```
