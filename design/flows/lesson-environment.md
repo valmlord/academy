@@ -543,7 +543,7 @@ cancels. While the menu or the dialog is open `F6` does nothing, as while any me
 ## F12: Edit files in the editor (M4)
 
 From #764: see reference-structure.md A764-14 for the steps and states on the page; how the editor is built is
-open ("Proposed" there, item 1).
+decided in ADR-0012 ("Proposed" there, item 1).
 
 **Goal:** edit the working folder's files in a full editor next to the terminal, and get back to the lesson
 with the keyboard. Source: learning-process §1 ("Editor: code-server (arrives in M4)"); #40; #73 ("Edit

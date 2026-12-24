@@ -43,8 +43,8 @@ F12.6 has no `data-step`: it is a key press with no control of its own; it lands
 
 Status: ready
 
-**Proposed, waiting for Stepan** ([Proposed](../../flows/reference-structure.md#proposed)): how the editor is built (item 1) and
-"Терминал 2" (item 2, amends ADR-0011), the line of `quiz-left` (item 3b). All are drawn as recommended; dev starts none before its decision.
+Decided by Stepan as drawn ([Proposed](../../flows/reference-structure.md#proposed)): how the editor is built (item 1, ADR-0012),
+"Терминал 2" (item 2, ADR-0011 as amended by #40) and the line of `quiz-left` (item 3b).
 
 ## Purpose
 
@@ -80,7 +80,7 @@ DropdownMenu ("Все курсы", "Действия"), Dialog (module, theory),
 Notes only:
 - A run is going: F13.2, F13.3 in "Вывод"; "Проверить", "Сбросить" and "Перезапустить окружение" disabled, "Дождитесь окончания проверки".
 - Save failed, file changed in the terminal, too large or not text, search results, no files: A764-14.
-- Other environment and terminal texts: A764-9, F8 to F10. Idle warning: "Уведомления", or the open theory dialog (A764-5).
+- Other environment and terminal texts: A764-9, F8 to F10. Idle warning: "Уведомления", which announces it; the open theory dialog shows a copy (A764-5).
 - Theory text not loaded: A764-5. Progress not read: no "Завершено" (A764-2). Marks not read: empty dots (A764-4).
 - Lesson passed: check icon and ", пройден" on the rail row (A764-2). Last step of the course: "Открыть курс" (F38.3).
 - Check state not read: the workspace opens, "Вывод" shows `checks.md` B28; a retry that succeeds focuses
@@ -133,7 +133,7 @@ Notes only:
 - AC6 Practice is always open: with the quiz not started, not passed or passed, the page shows the workspace and starts the environment, and no text says that the quiz locks it.
 - AC7 `starting` and `env-error`: "Проверить" is `aria-disabled` with its reason in the tooltip and as the first line of "Вывод"; "Задание" can be read.
 - AC8 Check state not read: the workspace opens and "Вывод" shows `checks.md` B28, on a lesson with a quiz too.
-- AC9 Replaced: it described the practice lock (`practice-locked`). Practice is always open, so no check start or terminal ticket is refused because of the quiz. The number stays because `apps/web/e2e/practice-locked.spec.ts` cites it; that test goes with the lock.
+- AC9 Replaced: it described the practice lock (`practice-locked`). Practice is always open, so no check start or terminal ticket is refused because of the quiz. The number stays so that the later ones keep theirs.
 - AC10 After a run and after a reload a failed row is open with no press and a passed row is closed. "Вывод" has no quiz row in any state, and its status line counts only the checks it lists.
 - AC16 Every check green and the quiz not passed: "Вывод" shows the line and the link of `quiz-left`, the line is announced once at the end of the run and is there on arrival at such a lesson too, not announced then; "Открыть квиз" opens the quiz step, and the lesson is not "Пройден" until the quiz is passed: "Завершено" keeps its count and the row "Навигация по модулю" has no check icon.
 - AC11 Enter on a file in the tree opens its tab and focuses the editor; `F6` leaves the editor and the terminal; Delete on the tab closes it and focuses the tab on its left.
