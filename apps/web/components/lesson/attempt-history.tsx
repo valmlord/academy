@@ -17,6 +17,7 @@ import {
   historyErrorHeading,
   historyHeading,
   historyRemovedCheckNote,
+  quizScoreCorrectPart,
   retryLabel,
 } from "@/lib/copy";
 import type { HistoryAttemptView, HistoryResultView } from "@/lib/progress/attempt-history";
@@ -38,6 +39,9 @@ export interface AttemptHistoryProps {
   onToggle(attemptId: string): void;
   onRetry(event: MouseEvent<HTMLButtonElement>): void;
   sectionRef: RefObject<HTMLElement | null>;
+  /** The status container's text, written by use-history-status-text.ts. */
+  statusText: string;
+  attachStatusContainer(node: HTMLDivElement | null): void;
 }
 
 // The check rows' list and trigger, so both lists of the panel line up (proto.css `.check-list`,
@@ -53,6 +57,8 @@ export function AttemptHistory({
   onToggle,
   onRetry,
   sectionRef,
+  statusText,
+  attachStatusContainer,
 }: AttemptHistoryProps): ReactElement {
   const isError = status.kind === "error";
   return (
@@ -68,8 +74,17 @@ export function AttemptHistory({
           historyHeading
         )}
       </h3>
-      {/* Present and empty: nothing writes it in this release. */}
-      <div id="history-status" className="sr-only" role="status" aria-live="polite" />
+      {/* One case writes it, once per page view (use-history-status-text.ts). Outside the status
+          branch below, so the error to loaded change keeps the same element. */}
+      <div
+        ref={attachStatusContainer}
+        id="history-status"
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+      >
+        {statusText}
+      </div>
       {status.kind === "error" ? (
         <Button
           type="button"
@@ -164,6 +179,10 @@ function AttemptFields({ attempt }: { attempt: HistoryAttemptView }): ReactEleme
 function AttemptResult({ result }: { result: HistoryResultView }): ReactElement {
   const [isRawErrorExpanded, setRawErrorExpanded] = useState(false);
   const { word, icon } = resultWordAndIcon(result);
+  const scoreLine =
+    result.quizCounts === null
+      ? null
+      : quizScoreCorrectPart(result.quizCounts.correctCount, result.quizCounts.questionCount);
   return (
     <li className="flex flex-col gap-2">
       {result.title === null ? (
@@ -182,8 +201,10 @@ function AttemptResult({ result }: { result: HistoryResultView }): ReactElement 
           {word}
         </span>
       </p>
+      {/* A quiz send stores no grader message (lib/quiz/record.ts); its line is the send's score. */}
+      {scoreLine !== null ? <p className="text-sm">{scoreLine}</p> : null}
       {/* As in a check row: a blank message would draw an empty box. */}
-      {result.message !== null && result.message.trim() !== "" ? (
+      {scoreLine === null && result.message !== null && result.message.trim() !== "" ? (
         <pre className="rounded-md bg-muted px-3 py-2 font-mono text-sm whitespace-pre-wrap text-foreground wrap-anywhere">
           {result.message}
         </pre>

@@ -4,6 +4,7 @@ import type { CourseTree, LessonNode, ModuleNode } from "@/lib/course/read";
 import {
   type CheckStateView,
   hasPracticeAttemptIn,
+  latestAttemptRecordIdOf,
   toCheckStateView,
 } from "@/lib/progress/check-state";
 import { evaluateLesson } from "@/lib/progress/rules";
@@ -101,6 +102,7 @@ export function stepCheckState(lesson: Lesson, spec: StateSpec = {}): CheckState
     stored,
     null,
     hasPracticeAttemptIn(facts.attempts),
+    latestAttemptRecordIdOf(facts.attempts),
   );
 }
 

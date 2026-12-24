@@ -6,6 +6,7 @@ import { CheckBarPanel } from "@/components/check-bar/check-bar-panel";
 import { SHOW_PANE_EVENT } from "@/components/region-cycle";
 import type { CheckBarActions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
+import { CHECK_STATUS_TEXT_SET_EVENT } from "@/lib/check-bar/status-gap";
 import type { CheckStateResult, HistoryResult } from "@/lib/check-run/reads";
 import type { StartCheckResult } from "@/lib/check-run/start-entry";
 import {
@@ -27,6 +28,7 @@ import {
   lastAttemptNote,
   openResultsLabel,
   passedThenRunnerErrorNote,
+  quizScoreCorrectPart,
   reconnectLabel,
   retryLabel,
   runChecksLabel,
@@ -34,7 +36,11 @@ import {
   takeQuizLabel,
   taskTabLabel,
 } from "@/lib/copy";
-import { type HistoryAttemptView, toAttemptHistory } from "@/lib/progress/attempt-history";
+import {
+  type HistoryAttemptView,
+  type QuizCountsView,
+  toAttemptHistory,
+} from "@/lib/progress/attempt-history";
 import type {
   AttemptCheckView,
   CheckStateView,
@@ -79,6 +85,7 @@ import { LessonTabs } from "./lesson-tabs";
 // CE (#425): the check-state error in place of the rows, its retry and where focus goes.
 // AD (#662): the attempt deep link's focus move when the check state cannot be read (row 6).
 // AH (#713): the attempt history and the attempt deep link rows 1-5.
+// AH (#723): quiz attempt records in the history.
 
 const LESSON_URL = "/courses/c/lessons/l/practice?tab=task#part-one";
 
@@ -128,6 +135,8 @@ interface PageOptions {
    * else none, because the page reads the history only after a state.
    */
   history?: HistoryResult | null;
+  /** Passed to LessonTabs; absent: LessonTabs' own default, the setting's fallback (150). */
+  statusTextGapMs?: number;
 }
 
 const EMPTY_HISTORY: HistoryResult = { kind: "history", history: { attempts: [] } };
@@ -161,6 +170,7 @@ function renderPage({
   readId = freshReadId(),
   prerender,
   history,
+  statusTextGapMs,
 }: PageOptions = {}): Page {
   const initialHistory =
     history === undefined ? (initial.kind === "state" ? EMPTY_HISTORY : null) : history;
@@ -202,6 +212,7 @@ function renderPage({
             task={<p>task text</p>}
             initialHistory={initialHistory}
             readHistory={readHistory}
+            {...(statusTextGapMs === undefined ? {} : { statusTextGapMs })}
           />
         </section>
       }
@@ -1859,7 +1870,12 @@ const NEXT_RUN_SPEC: AttemptSpec = { results: [{ checkId: CARDS, status: "failed
 
 function historyOf(specs: AttemptSpec[] = HISTORY_SPECS): HistoryResult {
   const facts = lessonFacts(HISTORY_LESSON.checks, specs);
-  const history = toAttemptHistory(HISTORY_LESSON, facts.attempts, evaluateLesson(facts));
+  const history = toAttemptHistory(
+    HISTORY_LESSON,
+    facts.attempts,
+    evaluateLesson(facts),
+    new Map(),
+  );
   return { kind: "history", history };
 }
 
@@ -2026,7 +2042,7 @@ describe("the attempt history (AH, #713)", () => {
     { state: "empty", history: EMPTY_HISTORY },
     { state: "error", history: { kind: "failed" } },
     {
-      state: "error after a failed first re-read",
+      state: "error after a failed first re-read, at the failure",
       history: EMPTY_HISTORY,
       failRereadAfterRun: true,
     },
@@ -2301,5 +2317,541 @@ describe("the attempt history (AH, #713)", () => {
     await answerHistory(page, { kind: "failed" });
 
     expectAfter(heading);
+  });
+});
+
+// AH (#723): quiz attempt records in the history, the quiz part of the empty-text rule, and the
+// re-reads after a new attempt record and after a pending retry, and the status container's one write
+// (SW rows, on the fake clock: performance.now() moves with vi.advanceTimersByTime).
+const QUIZ = "quiz";
+const QUIZ_TITLE = "Quiz on sessions";
+const QUIZ_RECORD = attemptId(7);
+const QUIZ_SENT_AT = new Date(T1.getTime() + 60_000);
+
+function quizRecordAttempt(quizCounts: QuizCountsView | null): HistoryAttemptView {
+  return {
+    attemptId: QUIZ_RECORD,
+    number: 4,
+    startedAt: QUIZ_SENT_AT,
+    results: [
+      {
+        checkId: QUIZ,
+        title: QUIZ_TITLE,
+        status: "failed",
+        isCounted: true,
+        isFormatError: false,
+        message: null,
+        rawError: null,
+        quizCounts,
+      },
+    ],
+  };
+}
+
+function quizRecordHistory(quizCounts: QuizCountsView | null): HistoryResult {
+  return { kind: "history", history: { attempts: [quizRecordAttempt(quizCounts)] } };
+}
+
+/** historyOf()'s runs below a quiz record sent after them. */
+function quizRecordOnTop(): HistoryResult {
+  const runs = historyOf();
+  if (runs.kind !== "history") throw new Error("historyOf gave no history");
+  const quizRecord = quizRecordAttempt({ correctCount: 1, questionCount: 1 });
+  return { kind: "history", history: { attempts: [quizRecord, ...runs.history.attempts] } };
+}
+
+/** The same check state with another newest attempt record, as after a quiz send. */
+function withRecordId(result: CheckStateResult, recordId: string): CheckStateResult {
+  if (result.kind !== "state") throw new Error("only a read state has a newest record");
+  return stateResult({ ...result.state, latestAttemptRecordId: recordId });
+}
+
+function statusContainer(): HTMLElement {
+  const container = document.getElementById("history-status");
+  if (container === null) throw new Error("no history status container");
+  return container;
+}
+
+/** The times of every check bar status line text from now on, on the faked clock. */
+function recordLineTexts(): number[] {
+  const times: number[] = [];
+  window.addEventListener(CHECK_STATUS_TEXT_SET_EVENT, () => times.push(performance.now()), {
+    signal: listeners.signal,
+  });
+  return times;
+}
+
+/** Stands in for the check bar writing its status line; the history only listens. */
+function dispatchLineText(): void {
+  act(() => window.dispatchEvent(new Event(CHECK_STATUS_TEXT_SET_EVENT)));
+}
+
+/** Steps the clock 1 ms at a time until the status container has text; the time it appeared. */
+function advanceUntilText(limitMs: number): number {
+  const start = performance.now();
+  while (performance.now() - start < limitMs) {
+    advance(1);
+    if (statusContainer().textContent !== "") return performance.now();
+  }
+  throw new Error(`no status text within ${limitMs} ms`);
+}
+
+/** A run of the cards check with this id, from the press to its end read. */
+async function runToEndAs(page: Page, runId: string): Promise<void> {
+  fireEvent.click(runButton());
+  await answerStart(page, { kind: "started", attemptId: runId });
+  endRun(page);
+  await answerRead(page, finishedWith(runId, failure(runId)));
+}
+
+// Taken at module load, before the fake timers: React's scheduler posts its tasks with the real
+// setImmediate, so only the real one queues a task behind them.
+const realSetImmediate = globalThis.setImmediate;
+
+/** Waits for one host task, queued behind the tasks the scheduler has posted so far. */
+function nextHostTask(): Promise<void> {
+  return new Promise((resolve) => {
+    realSetImmediate(() => resolve());
+  });
+}
+
+function lessonPane(): HTMLElement {
+  const pane = document.getElementById(LESSON_PANE_IDS.lesson);
+  if (pane === null) throw new Error("no lesson pane");
+  return pane;
+}
+
+/** Waits host tasks one at a time until the condition holds, so it runs right after the task that met it. */
+async function hostTasksUntil(condition: () => boolean, limit = 50): Promise<void> {
+  for (let task = 0; task < limit; task += 1) {
+    await nextHostTask();
+    if (condition()) return;
+  }
+  throw new Error(`the condition did not hold within ${limit} host tasks`);
+}
+
+/** History failed on load, its retry pressed, the retry's read pending. */
+async function pressRetryAfterFailedLoad(): Promise<Page> {
+  const page = renderPage({
+    initial: AFTER_RECENT,
+    initialTab: "checks",
+    history: { kind: "failed" },
+  });
+  fireEvent.click(historyRetryButton());
+  expect(page.historyReads).toHaveLength(1);
+  return page;
+}
+
+describe("the attempt history (AH, #723)", () => {
+  it.each<{ record: string; quizCounts: QuizCountsView | null; scoreLine: string | null }>([
+    {
+      record: "with its counts",
+      quizCounts: { correctCount: 4, questionCount: 6 },
+      scoreLine: quizScoreCorrectPart(4, 6),
+    },
+    { record: "whose details gave no counts", quizCounts: null, scoreLine: null },
+  ])("AH-Q1 lists a quiz record $record and opens its panel", ({ quizCounts, scoreLine }) => {
+    renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: quizRecordHistory(quizCounts),
+    });
+    const record = attemptElement(QUIZ_RECORD);
+
+    fireEvent.click(record);
+
+    const date = formatAttemptDate(QUIZ_SENT_AT, new Date());
+    expect(record.textContent).toBe(`№ 4. ${date}. ${attemptSummaryPassed(0, 1)}`);
+    expect(record.querySelector("svg")?.getAttribute("data-status")).toBe("destructive");
+    const result = within(panelOf(record)).getByRole("listitem");
+    const lines = Array.from(result.querySelectorAll("p"), (line) => line.textContent);
+    expect(lines).toEqual(
+      [QUIZ_TITLE, checkStatusWords.failed, scoreLine].filter((line) => line !== null),
+    );
+    if (scoreLine !== null) {
+      expect(within(result).getByText(scoreLine)).toHaveClass("text-sm");
+    }
+    expect(result.querySelector("pre")).toBeNull();
+    expect(within(result).queryByRole("button", { name: detailsLabel })).toBeNull();
+  });
+
+  it("AH-E0b holds the long empty text while the only result is a quiz's", () => {
+    const checks = [
+      checkOf(CARDS),
+      checkOf(QUIZ, { kind: "quiz", isCounted: true, latestResult: failure(QUIZ_RECORD) }),
+    ];
+
+    renderPage({
+      initial: withChecks(idleState(), checks),
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+
+    expect(within(historySection()).getByText(checksEmptyText)).toBeInTheDocument();
+  });
+
+  it("RB-1 a visibility re-read with a new record id and the same run reads the history once, and the quiz record lands on top", async () => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+
+    showBrowserTabAgain();
+    await answerRead(page, withRecordId(AFTER_RECENT, QUIZ_RECORD));
+    expect(page.historyReads).toHaveLength(1);
+    await answerHistory(page, quizRecordOnTop());
+
+    expect(historyItemIds()[0]).toBe(`history-attempt-${QUIZ_RECORD}`);
+  });
+
+  it("RB-2 a visibility re-read with the same run and record ids reads no history", async () => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+
+    showBrowserTabAgain();
+    await answerRead(page, finishedWith(RECENT, failure(RECENT)));
+
+    expect(page.historyReads).toHaveLength(0);
+  });
+
+  it("RB-3 a visibility re-read with a new run and the same record id reads the history once", async () => {
+    const page = renderPage({
+      initial: withRecordId(AFTER_RECENT, QUIZ_RECORD),
+      initialTab: "checks",
+      history: historyOf(),
+    });
+
+    showBrowserTabAgain();
+    await answerRead(page, withRecordId(finishedWith(NEXT_RUN, failure(NEXT_RUN)), QUIZ_RECORD));
+
+    expect(page.historyReads).toHaveLength(1);
+  });
+
+  it("RP-1 (a) a run that ends while the retry is pending gets one more read once the retry loads", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    await runToEnd(page);
+    expect(page.historyReads).toHaveLength(1);
+
+    await answerHistory(page, EMPTY_HISTORY);
+    expect(within(historySection()).getByText(historyEmptyText)).toBeInTheDocument();
+    expect(page.historyReads).toHaveLength(2);
+    await answerHistory(page, historyOf([...HISTORY_SPECS, NEXT_RUN_SPEC]));
+
+    expect(historyItemIds()[0]).toBe(`history-attempt-${NEXT_RUN}`);
+  });
+
+  it("RP-2 a run that ends while the retry is pending gets no more read when the retry fails", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    await runToEnd(page);
+
+    await answerHistory(page, { kind: "failed" });
+
+    expect(page.historyReads).toHaveLength(1);
+    expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+  });
+
+  it("RP-3 a retry that loads with no record since the press reads nothing more", async () => {
+    const page = await pressRetryAfterFailedLoad();
+
+    await answerHistory(page, EMPTY_HISTORY);
+
+    expect(page.historyReads).toHaveLength(1);
+  });
+
+  it("RP-4 a run that ended before the press, unread in the error state, gets no read after the retry loads", async () => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: { kind: "failed" },
+    });
+    await runToEnd(page);
+    expect(page.historyReads).toHaveLength(0);
+
+    fireEvent.click(historyRetryButton());
+    await answerHistory(page, EMPTY_HISTORY);
+
+    expect(page.historyReads).toHaveLength(1);
+  });
+
+  it("RP-5 a run's end read and the retry's answer landing in one act give exactly one more read", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    fireEvent.click(runButton());
+    await answerStart(page, { kind: "started", attemptId: NEXT_RUN });
+    endRun(page);
+    const endRead = page.reads.at(-1);
+    const retryRead = page.historyReads.at(-1);
+    if (endRead === undefined || retryRead === undefined) throw new Error("no pending reads");
+
+    await act(async () => {
+      endRead.resolve(finishedWith(NEXT_RUN, failure(NEXT_RUN)));
+      retryRead.resolve(EMPTY_HISTORY);
+    });
+
+    expect(page.historyReads).toHaveLength(2);
+  });
+
+  it("RP-6 a run's end committed with its effects still pending when the retry loads gives one more read", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    fireEvent.click(runButton());
+    await answerStart(page, { kind: "started", attemptId: NEXT_RUN });
+    endRun(page);
+    const endRead = page.reads.at(-1);
+    const retryRead = page.historyReads.at(-1);
+    if (endRead === undefined || retryRead === undefined) throw new Error("no pending reads");
+    const wasActEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+
+    // Outside act React renders through the scheduler, which yields to the host after a commit, so
+    // the end read's commit keeps its passive effects (closure: error) pending across a host task.
+    // The retry answers in that task: the stale effect runs before the render that shows the list.
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+    try {
+      const before = lessonPane().innerHTML;
+      endRead.resolve(finishedWith(NEXT_RUN, failure(NEXT_RUN)));
+      await hostTasksUntil(() => lessonPane().innerHTML !== before);
+      retryRead.resolve(EMPTY_HISTORY);
+      for (let task = 0; task < 5; task += 1) await nextHostTask();
+    } finally {
+      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", wasActEnvironment);
+    }
+
+    expect(within(historySection()).getByText(historyEmptyText)).toBeInTheDocument();
+    expect(page.historyReads).toHaveLength(2);
+  });
+
+  it("RP-1 (b) the follow-up read after a pending retry fails on the empty list: the error, then the status text once", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    await runToEnd(page);
+    await answerHistory(page, EMPTY_HISTORY);
+
+    await answerHistory(page, { kind: "failed" });
+
+    expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+    advanceUntilText(2000);
+    expect(statusContainer().textContent).toBe(historyErrorHeading);
+  });
+
+  it("SW-1 (a) writes the text after the check bar's end text and the container's minimum age, focus kept", async () => {
+    const mountedAt = performance.now();
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+    const lineTexts = recordLineTexts();
+    await runToEnd(page);
+    const focused = document.activeElement;
+
+    await answerHistory(page, { kind: "failed" });
+    const failedAt = performance.now();
+    expect(statusContainer().textContent).toBe("");
+    const writtenAt = advanceUntilText(2000);
+
+    const lastLineText = lineTexts.at(-1) ?? Number.NaN;
+    expect(lastLineText, "the bar's end text was still waiting at the failure").toBeGreaterThan(
+      failedAt,
+    );
+    expect(writtenAt).toBeGreaterThanOrEqual(lastLineText + 150);
+    expect(writtenAt).toBeGreaterThanOrEqual(mountedAt + 100);
+    expect(statusContainer().textContent).toBe(historyErrorHeading);
+    expect(document.activeElement).toBe(focused);
+  });
+
+  it.each<{ gap: string; statusTextGapMs: number | undefined; gapMs: number }>([
+    { gap: "the default gap", statusTextGapMs: undefined, gapMs: 150 },
+    { gap: "a gap of 400 ms passed to the tabs", statusTextGapMs: 400, gapMs: 400 },
+  ])(
+    "SW-1 (b) a line text set during the wait moves the write a full gap after it: $gap",
+    async ({ statusTextGapMs, gapMs }) => {
+      const page = renderPage({
+        initial: AFTER_RECENT,
+        initialTab: "checks",
+        history: EMPTY_HISTORY,
+        statusTextGapMs,
+      });
+      advance(5000);
+      const lineTexts = recordLineTexts();
+      showBrowserTabAgain();
+      await answerRead(page, withRecordId(AFTER_RECENT, QUIZ_RECORD));
+      dispatchLineText();
+      advance(50);
+
+      await answerHistory(page, { kind: "failed" });
+      const failedAt = performance.now();
+      expect(statusContainer().textContent).toBe("");
+      advance(50);
+      expect(statusContainer().textContent).toBe("");
+      dispatchLineText();
+      const writtenAt = advanceUntilText(1000);
+
+      expect(lineTexts).toEqual([failedAt - 50, failedAt + 50]);
+      expect(writtenAt - failedAt).toBe(gapMs + 50);
+    },
+  );
+
+  it("SW-1 (c) leaving and coming back during a wait the gap re-armed writes nothing", async () => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+    advance(5000);
+    showBrowserTabAgain();
+    await answerRead(page, withRecordId(AFTER_RECENT, QUIZ_RECORD));
+    dispatchLineText();
+    advance(50);
+    await answerHistory(page, { kind: "failed" });
+    // The first timer fires now and waits again for the gap after the line text.
+    advance(1);
+
+    selectTab("task");
+    selectTab("checks");
+    advance(2000);
+
+    expect(statusContainer().textContent).toBe("");
+  });
+
+  it("SW-2 waits the minimum age after the container mounts", async () => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "task", history: EMPTY_HISTORY });
+    await runToEnd(page);
+    advance(1000);
+    selectTab("checks");
+
+    await answerHistory(page, { kind: "failed" });
+    advance(99);
+    expect(statusContainer().textContent).toBe("");
+    advance(1);
+
+    expect(statusContainer().textContent).toBe(historyErrorHeading);
+  });
+
+  it("SW-3 (a) writes nothing when the panel was not shown at the failure, though it is at the write", async () => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "task", history: EMPTY_HISTORY });
+    await runToEnd(page);
+    await answerHistory(page, { kind: "failed" });
+
+    selectTab("checks");
+    advance(2000);
+
+    expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+    expect(statusContainer().textContent).toBe("");
+  });
+
+  it.each<{ moment: string; hiddenAtFailure: boolean }>([
+    { moment: "hidden at the failure, shown at the write", hiddenAtFailure: true },
+    { moment: "shown at the failure, hidden at the write", hiddenAtFailure: false },
+  ])("SW-3 (b, c) writes nothing when the container is $moment", async ({ hiddenAtFailure }) => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+    await runToEnd(page);
+    if (hiddenAtFailure) statusContainer().style.visibility = "hidden";
+
+    await answerHistory(page, { kind: "failed" });
+    statusContainer().style.visibility = hiddenAtFailure ? "" : "hidden";
+    advance(2000);
+
+    expect(statusContainer().textContent).toBe("");
+  });
+
+  it("SW-3 (d) writes nothing when the panel left and came back during the wait", async () => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+    await runToEnd(page);
+    await answerHistory(page, { kind: "failed" });
+
+    selectTab("task");
+    selectTab("checks");
+    advance(2000);
+
+    expect(statusContainer().textContent).toBe("");
+  });
+
+  it("SW-4 the retry loading empties the text, and a later failure writes nothing again", async () => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+    await runToEnd(page);
+    await answerHistory(page, { kind: "failed" });
+    advanceUntilText(2000);
+
+    fireEvent.click(historyRetryButton());
+    await answerHistory(page, EMPTY_HISTORY);
+    expect(statusContainer().textContent).toBe("");
+    await runToEndAs(page, attemptId(4));
+    await answerHistory(page, { kind: "failed" });
+    advance(2000);
+
+    expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+    expect(statusContainer().textContent).toBe("");
+  });
+
+  it("SW-5 a failed recovery read does not spend the case: a later failure after a new record writes", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+    await answerRead(page, AFTER_RECENT);
+    expect(page.historyReads).toHaveLength(1);
+    await answerHistory(page, { kind: "failed" });
+    expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+    expect(statusContainer().textContent).toBe("");
+    fireEvent.click(historyRetryButton());
+    await answerHistory(page, EMPTY_HISTORY);
+
+    await runToEnd(page);
+    await answerHistory(page, { kind: "failed" });
+
+    advanceUntilText(2000);
+    expect(statusContainer().textContent).toBe(historyErrorHeading);
+  });
+
+  it("SW-6 a container that mounts again after the text was written mounts empty", async () => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+    await runToEnd(page);
+    await answerHistory(page, { kind: "failed" });
+    advanceUntilText(2000);
+
+    selectTab("task");
+    selectTab("checks");
+
+    expect(statusContainer().textContent).toBe("");
+  });
+
+  it("SW-7 a failed re-read that keeps a list writes nothing", async () => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+    showBrowserTabAgain();
+    await answerRead(page, withRecordId(AFTER_RECENT, QUIZ_RECORD));
+
+    await answerHistory(page, { kind: "failed" });
+    advance(2000);
+
+    expect(historyItemIds()).toEqual([RECENT, PLAIN, OLD].map((id) => `history-attempt-${id}`));
+    expect(statusContainer().textContent).toBe("");
+  });
+
+  it("SW-8 a failure while the panel was not shown spends the case: a later one writes nothing", async () => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+    selectTab("task");
+    await runToEnd(page);
+    await answerHistory(page, { kind: "failed" });
+    selectTab("checks");
+    expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+    fireEvent.click(historyRetryButton());
+    await answerHistory(page, EMPTY_HISTORY);
+
+    await runToEndAs(page, attemptId(4));
+    await answerHistory(page, { kind: "failed" });
+    advance(2000);
+
+    expect(statusContainer().textContent).toBe("");
   });
 });

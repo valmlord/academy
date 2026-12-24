@@ -97,6 +97,11 @@ function PracticeSurface({
 }: PracticeSurfaceProps): ReactElement {
   const { tree, found, lesson, steps, checkState } = page;
   const hasChecksTab = checkState !== null;
+  // Read once per request, so the environment's and the history's live texts use one value.
+  const statusTextGapMs = readIntegerSetting(
+    { CHECK_STATUS_TEXT_GAP_MS: process.env.CHECK_STATUS_TEXT_GAP_MS },
+    STATUS_TEXT_GAP_MS,
+  );
   return (
     <PracticeGateRefresh targetId={STEP_TITLE_ID}>
       <LessonLayout
@@ -121,6 +126,7 @@ function PracticeSurface({
                   steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null
                 }
                 task={<LessonText lessonDir={found.node.dir} />}
+                statusTextGapMs={statusTextGapMs}
               />
             </ScrollArea>
           </section>
@@ -147,10 +153,7 @@ function PracticeSurface({
                 { ENVIRONMENT_START_SLOW_SECONDS: process.env.ENVIRONMENT_START_SLOW_SECONDS },
                 START_SLOW_SECONDS,
               )}
-              statusTextGapMs={readIntegerSetting(
-                { CHECK_STATUS_TEXT_GAP_MS: process.env.CHECK_STATUS_TEXT_GAP_MS },
-                STATUS_TEXT_GAP_MS,
-              )}
+              statusTextGapMs={statusTextGapMs}
             />
           )
         }
