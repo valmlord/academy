@@ -609,22 +609,18 @@ describe("the quiz as the page reads it", () => {
 });
 
 describe("other readers of the lesson", () => {
-  it("keeps a run's number in the history when a quiz begun before it finishes after it", async () => {
+  it("a quiz begun before a run and finished after it adds nothing to the history and takes no number", async () => {
     const { db, h } = await fresh();
     const attemptId = randomUUID();
     await answerAll(h, "mixed", attemptId, RIGHT.slice(0, 2));
     // Stored directly: this is about the numbering, not about who may start a run.
     const run = await finishedAttempt(db.db, key("mixed"), [{ checkId: "a", status: "failed" }]);
-    const before = await readAttemptHistory(db.db, target(MIXED));
 
-    await h.check("mixed", attemptId, 3, ["c"]);
+    const lastAnswer = await h.check("mixed", attemptId, 3, ["c"]);
 
-    const after = await readAttemptHistory(db.db, target(MIXED));
-    expect(before.attempts.map(({ attemptId: id, number }) => [id, number])).toEqual([[run, 1]]);
-    expect(after.attempts.map(({ attemptId: id, number }) => [id, number])).toEqual([
-      [attemptId, 2],
-      [run, 1],
-    ]);
+    expect(viewOf(lastAnswer).result, "the quiz has finished").toMatchObject({ correctCount: 3 });
+    const { attempts } = await readAttemptHistory(db.db, target(MIXED));
+    expect(attempts.map(({ attemptId: id, number }) => [id, number])).toEqual([[run, 1]]);
   });
 
   it("does not read a quiz question checked or restarted as an earlier environment start", async () => {
