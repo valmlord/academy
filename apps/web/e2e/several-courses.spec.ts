@@ -45,6 +45,7 @@ import {
   sidebar,
   sidebarLink,
 } from "./frame";
+import { dialogLessonLink, openModuleDialog } from "./module-dialog";
 import { storeTheme } from "./theme";
 
 // The dashboard, my courses, catalog and lesson pages over tests/fixtures/course-root, against a stack whose web
@@ -206,7 +207,7 @@ test("C4 a course without ready lessons shows the no-visible line and Уроки
 });
 
 for (const course of [longName, stub]) {
-  test(`E4 the courses menu item of ${course.id} opens its catalog, and its first lesson line opens the lesson (lesson AC76)`, async ({
+  test(`E4 the courses menu item of ${course.id} opens its catalog, and its module dialog opens the first lesson (lesson AC76)`, async ({
     page,
   }) => {
     const lesson = firstLessonOf(course);
@@ -216,10 +217,8 @@ for (const course of [longName, stub]) {
     await coursesMenuButton(page).click();
     await coursesMenuItem(page, course.title).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(course.title);
-    await page
-      .locator(`main a[href="${lessonPath(course.id, lesson.id)}"]`)
-      .first()
-      .click();
+    const dialog = await openModuleDialog(page, lesson.module.id);
+    await dialogLessonLink(dialog, course.id, lesson.id).click();
 
     // The fixture's first lessons have no counted check, so the bare URL opens their theory step.
     await expect(page).toHaveTitle(stepTitle("theory", lesson.title));

@@ -50,6 +50,7 @@ import {
   useOwnBucket,
   waitForHydration,
 } from "./fixtures";
+import { dialogLessonLink, moduleButton, openModuleDialog } from "./module-dialog";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
   firstPracticeLesson,
@@ -104,25 +105,16 @@ async function signInAgainNext(page: Page): Promise<string | null> {
 }
 
 test("open a module, open a lesson, see the theory (issue I3, AC6)", async ({ page }) => {
-  const catalog = await repoCatalog();
-  const module = catalog.modules.find((candidate) => candidate.id === firstLesson.view.module.id);
-  const row = module?.lessons.find((candidate) => candidate.id === firstLesson.view.id);
-  if (module === undefined || row === undefined)
-    throw new Error("the first lesson is not in the catalog");
+  const { courseId, id: lessonId, module } = firstLesson.view;
   const [firstSection] = sectionsOf(firstLesson.theory);
   if (firstSection === undefined) throw new Error("the first lesson's theory needs a ## section");
 
-  await page.goto(`${catalogPath(catalog.id)}#${module.id}`);
-  await expect(page.locator(`#${module.id}-heading`)).toBeFocused();
-  await page
-    .getByRole("region", { name: `${module.number}. ${module.title}`, exact: true })
-    .getByRole("listitem")
-    .filter({ hasText: `${row.number}. ${row.title}` })
-    .getByRole("link")
-    .first()
-    .click();
+  await page.goto(`${catalogPath(courseId)}#${module.id}`);
+  await expect(moduleButton(page, module.id)).toBeFocused();
+  const dialog = await openModuleDialog(page, module.id);
+  await dialogLessonLink(dialog, courseId, lessonId).click();
 
-  // The lesson line links the bare URL; a lesson the seeded user has not started redirects to its theory step.
+  // The dialog links the bare URL; a lesson the seeded user has not started redirects to its theory step.
   await page.waitForURL(theoryPath(firstLesson));
   await expect(page.getByRole("heading", { level: 1, name: firstLesson.view.title })).toBeVisible();
   await expect(
@@ -247,23 +239,18 @@ test("E-nv3-catalog: Back to the skip link's entry on a catalog shows the catalo
   page,
 }) => {
   const catalog = await repoCatalog();
-  const module = catalog.modules.find((candidate) => candidate.id === firstLesson.view.module.id);
-  const row = module?.lessons.find((candidate) => candidate.id === firstLesson.view.id);
-  if (module === undefined || row === undefined)
-    throw new Error("the first lesson is not in the catalog");
-  const rowLink = page
-    .getByRole("region", { name: `${module.number}. ${module.title}`, exact: true })
-    .getByRole("listitem")
-    .filter({ hasText: `${row.number}. ${row.title}` })
-    .getByRole("link")
-    .first();
+  const { courseId, id: lessonId, module } = firstLesson.view;
   const catalogHeading = page.getByRole("heading", { level: 1, name: catalog.title });
   const lessonHeading = page.getByRole("heading", { level: 1, name: firstLesson.view.title });
 
   await page.goto(catalogPath(catalog.id));
-  await waitForHydration(rowLink, "the lesson row hydrated before the skip link");
+  await waitForHydration(
+    moduleButton(page, module.id),
+    "the module button hydrated before the skip link",
+  );
   await pressSkipLink(page);
-  await rowLink.click();
+  const dialog = await openModuleDialog(page, module.id);
+  await dialogLessonLink(dialog, courseId, lessonId).click();
   await expect(lessonHeading).toBeVisible();
   await setReloadMarker(page);
 

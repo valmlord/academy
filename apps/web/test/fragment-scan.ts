@@ -1,6 +1,6 @@
 import { htmlEscapeJsonString } from "next/dist/shared/lib/htmlescape";
 import { Fragment, isValidElement } from "react";
-import { moduleHeadingId } from "@/components/catalog/module-section";
+import { moduleHeadingId } from "@/components/catalog/fragment-focus";
 import { programModuleHeadingId } from "@/components/dashboard/program";
 import { Sources } from "@/components/lesson/sources";
 import { CopyButton } from "@/components/markdown/copy-button";
@@ -15,19 +15,21 @@ import { nodeCourseFs } from "@/lib/course/node-fs";
 import type { CourseTree } from "@/lib/course/read";
 import { readLessonText } from "@/lib/course/text";
 import {
-  type CourseProgramView,
   type DashboardHomeView,
   FIRST_RUN_PROGRESS,
   findLesson,
   type LessonView,
+  type ModuleView,
   type MyCourseRow,
   toCourseProgram,
   toDashboardHome,
   toLessonView,
+  toModuleViews,
   toMyCourseRows,
 } from "@/lib/course/view";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
 import { hasStep, lessonSteps, type StepSet } from "@/lib/lesson-steps/steps";
+import type { CheckMarksRead } from "@/lib/progress/check-marks";
 import { catalogPath, lessonPath, lessonStepPath, moduleAnchorPath } from "@/lib/routes";
 import type { FragmentScanner } from "../e2e/leak-fragments";
 
@@ -177,17 +179,18 @@ class CatalogLessonNotFoundError extends Error {
 // read and check-state reads. The check-run event stream, terminal socket frames and CSS are not scanned on any
 // page (before #205 too).
 
-function catalogPageStrings(view: CourseProgramView): string[] {
+const NO_MARKS: CheckMarksRead = { kind: "failed" };
+
+// The ids and the module dialog's links; the browser builds the links from the module views.
+function catalogPageStrings(courseId: string, modules: readonly ModuleView[]): string[] {
   return [
-    courseElementId(view.id, "line"),
-    ...view.modules.flatMap((module) => [
-      moduleHeading(module),
+    courseElementId(courseId, "line"),
+    ...modules.flatMap((module) => [
       moduleHeadingId(module.id),
       ...module.lessons.flatMap((lesson) => [
-        lessonLineTitle(lesson),
-        durationLabel(lesson.estimatedMinutes),
-        lessonPath(view.id, lesson.id),
-        ...lesson.prerequisites.map((prerequisite) => lessonPath(view.id, prerequisite.id)),
+        lessonPath(courseId, lesson.id),
+        ...(lesson.quiz === null ? [] : [lessonStepPath(courseId, lesson.id, "quiz")]),
+        ...(lesson.practice === null ? [] : [lessonStepPath(courseId, lesson.id, "practice")]),
       ]),
     ]),
   ];
@@ -327,9 +330,11 @@ export async function servedLearnerTexts(
   const texts: LearnerText[] = [];
   for (const tree of trees) {
     const view = toCourseProgram(tree, FIRST_RUN_PROGRESS);
+    // A step's dot is one of three fixed words, so no marks give the same learner strings as any other read.
+    const modules = toModuleViews(tree, FIRST_RUN_PROGRESS, NO_MARKS, new Set());
     const at = { courseId: tree.id, lessonId: null };
-    texts.push({ ...at, source: "catalog view", strings: servedStrings(view) });
-    texts.push({ ...at, source: "catalog page", strings: catalogPageStrings(view) });
+    texts.push({ ...at, source: "catalog view", strings: servedStrings([view, modules]) });
+    texts.push({ ...at, source: "catalog page", strings: catalogPageStrings(tree.id, modules) });
     for (const lesson of view.modules.flatMap((module) => module.lessons)) {
       texts.push(...(await lessonTexts(tree, root, lesson.id)));
     }

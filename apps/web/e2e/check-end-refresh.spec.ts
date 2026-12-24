@@ -2,14 +2,15 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   continueLessonLabel,
   lessonInProgressLabel,
-  lessonNotStartedLabel,
   moduleNavigationLabel,
   nextLessonHeading,
+  quizPassedMark,
   railLessonStatusText,
   startLessonLabel,
+  stepLinkLabels,
 } from "../lib/copy";
 import { hasStep } from "../lib/lesson-steps/steps";
-import { lessonPath } from "../lib/routes";
+import { lessonPath, lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import {
   ACTION_TIMEOUT_MS,
@@ -22,6 +23,7 @@ import {
 import { type RepoLesson, repoCatalog, repoLessons } from "./course";
 import { createConfirmedUser, useOwnBucket, waitForHydration } from "./fixtures";
 import { coursesMenuButton, coursesMenuItem } from "./frame";
+import { dialogLessonLink, openModuleDialog } from "./module-dialog";
 import { passQuiz } from "./quiz-pass";
 import { escapeRegExp } from "./running-status";
 import { terminalLessons, trackAttaches, waitForAttach } from "./terminal-page";
@@ -57,36 +59,29 @@ function hasReloadMarker(page: Page): Promise<boolean> {
   return page.evaluate((key) => Reflect.get(window, key) === true, RELOAD_MARKER);
 }
 
-/** The catalog row of `lesson`, as the catalog and the rail number and title it. */
-function catalogRowOf(lesson: RepoLesson): { moduleName: string; rowName: string } {
-  for (const module of catalog.modules) {
-    const row = module.lessons.find((candidate) => candidate.id === lesson.view.id);
-    if (row !== undefined) {
-      return {
-        moduleName: `${module.number}. ${module.title}`,
-        rowName: `${row.number}. ${row.title}`,
-      };
-    }
+/** The rail's name of `lesson`: its number and title. */
+function railNameOf(lesson: RepoLesson): string {
+  const row = catalog.modules
+    .flatMap((module) => module.lessons)
+    .find((candidate) => candidate.id === lesson.view.id);
+  if (row === undefined) {
+    throw new Error(`lesson ${lesson.view.id} is not in the catalog of ${catalog.id}`);
   }
-  throw new Error(`lesson ${lesson.view.id} is not in the catalog of ${catalog.id}`);
+  return `${row.number}. ${row.title}`;
 }
 
-function catalogRowLink(page: Page, lesson: RepoLesson): Locator {
-  const { moduleName, rowName } = catalogRowOf(lesson);
-  return page
-    .getByRole("region", { name: moduleName, exact: true })
-    .getByRole("listitem")
-    .filter({ hasText: rowName })
-    .getByRole("link")
-    .first();
+/** The dot link of `lesson`'s quiz in the open module dialog of the course page. */
+function quizDotLink(dialog: Locator, lesson: RepoLesson): Locator {
+  return dialog.locator(
+    `a[href="${lessonStepPath(lesson.view.courseId, lesson.view.id, "quiz")}"]`,
+  );
 }
 
 /** The visible StepRail's link of `lesson`; at the Desktop Chrome size the header's Sheet copy is closed. */
 function railLinkOf(page: Page, lesson: RepoLesson): Locator {
-  const { rowName } = catalogRowOf(lesson);
   return page
     .getByRole("navigation", { name: moduleNavigationLabel })
-    .getByRole("link", { name: new RegExp(`^${escapeRegExp(rowName)}`) });
+    .getByRole("link", { name: new RegExp(`^${escapeRegExp(railNameOf(lesson))}`) });
 }
 
 /** The lesson the Card's start link opens, checked against what this test relies on. */
@@ -134,11 +129,13 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
   await coursesMenuButton(page).click();
   await coursesMenuItem(page, catalog.title).click();
   await expect(catalogHeading).toBeVisible();
+  // cardLesson checked that L is in this module too.
+  const dialog = await openModuleDialog(page, checkRun.view.module.id);
   await expect(
-    catalogRowLink(page, lesson),
-    "precondition: L not started in the catalog",
-  ).toContainText(lessonNotStartedLabel);
-  await catalogRowLink(page, checkRun).click();
+    quizDotLink(dialog, lesson),
+    "precondition: L's quiz not passed in the catalog",
+  ).toHaveAccessibleName(stepLinkLabels.quiz);
+  await dialogLessonLink(dialog, catalog.id, checkRun.view.id).click();
   await waitForAttach(page, 0);
   await waitUntilRunnable(page);
   await expect(railLinkOf(page, lesson), "precondition: the rail lists L").toBeVisible();
@@ -176,9 +173,12 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
 
   await page.goBack();
   await expect(catalogHeading).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+  await openModuleDialog(page, checkRun.view.module.id);
   await expect
-    .soft(catalogRowLink(page, lesson), "catalog: L in progress after Back")
-    .toContainText(lessonInProgressLabel, { timeout: ACTION_TIMEOUT_MS });
+    .soft(quizDotLink(dialog, lesson), "catalog: L's quiz passed after Back")
+    .toHaveAccessibleName(`${stepLinkLabels.quiz}${quizPassedMark}`, {
+      timeout: ACTION_TIMEOUT_MS,
+    });
   expect.soft(await hasReloadMarker(page), "catalog: no document reload").toBe(true);
 
   await page.goBack();

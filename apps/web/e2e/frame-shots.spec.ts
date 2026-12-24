@@ -9,10 +9,10 @@ import {
   darkSchemeLabel,
   deleteAccountLabel,
   homeTitle,
+  learningTitle,
   lessonNotStartedLabel,
   myCoursesTitle,
   nextLessonHeading,
-  outcomesHeading,
   programHeading,
 } from "../lib/copy";
 import { courseElementId } from "../lib/course/element-id";
@@ -20,7 +20,7 @@ import { ACCOUNT_PATH, catalogPath, MY_COURSES_PATH } from "../lib/routes";
 import { STORAGE_STATE } from "../playwright.config";
 import { repoCourse } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { menuButton, menuDialog, sidebar } from "./frame";
+import { coursesMenuButton, menuButton, menuDialog, sidebar } from "./frame";
 import { storeTheme, type Theme } from "./theme";
 
 // The #530 design conformance check of the signed-in frame (plans/530-design.md §9.1, ADR-0006 item 5): shots of
@@ -41,9 +41,6 @@ const shotsDir =
 test.skip(shotsDir === undefined, "needs an absolute directory: E2E_DESIGN_SHOTS_DIR=<dir>");
 
 const REPO_ROOT = path.join(import.meta.dirname, "../../..");
-// The state every slug is compared in: the seeded user has no stored progress unless another spec of the run
-// wrote some, and the table rows name structure, not content.
-const PROTOTYPE_STATE = "first-run";
 const SHOT_HEIGHT = 800;
 const NARROW_WIDTH = 375;
 const WIDE_WIDTH = 1280;
@@ -51,6 +48,14 @@ const WIDTHS = [NARROW_WIDTH, WIDE_WIDTH];
 const THEMES: readonly Theme[] = ["light", "dark"];
 
 type Slug = "dashboard" | "my-courses" | "catalog";
+
+// The state each slug is compared in: the seeded user has no stored progress unless another spec of the run wrote
+// some, and the table rows name structure, not content. The catalog prototype draws no first run.
+const PROTOTYPE_STATE: Record<Slug, string> = {
+  dashboard: "first-run",
+  "my-courses": "first-run",
+  catalog: "default",
+};
 
 const course = await repoCourse();
 const SLUG_URLS: Record<Slug, string> = {
@@ -82,6 +87,10 @@ function appCard(page: Page): Locator {
   return page.getByRole("region", { name: nextLessonHeading, exact: true });
 }
 
+function firstModuleButton(page: Page): Locator {
+  return appMain(page).locator('button[aria-haspopup="dialog"]').first();
+}
+
 function appFirstLessonLink(page: Page): Locator {
   return appMain(page)
     .locator("li > a")
@@ -105,6 +114,19 @@ function rowsOf(slug: Slug): MeasureRow[] {
       name: "brand",
       app: (page) => page.getByRole("banner").getByRole("link", { name: brandName, exact: true }),
       proto: (page) => shown(page, ".topbar-brand"),
+    },
+    {
+      name: "header link",
+      app: (page) =>
+        page.getByRole("banner").getByRole("link", { name: learningTitle, exact: true }),
+      proto: (page) => shown(page, ".topbar-links > a"),
+      width: WIDE_WIDTH,
+    },
+    {
+      name: "courses menu button",
+      app: coursesMenuButton,
+      proto: (page) => shown(page, "#courses-menu-trigger"),
+      width: WIDE_WIDTH,
     },
     {
       name: "menu button",
@@ -144,6 +166,12 @@ function rowsOf(slug: Slug): MeasureRow[] {
           .filter({ hasText: new RegExp(`^${otherNavName(slug)}$`) })
           .filter({ visible: true })
           .first(),
+      width: WIDE_WIDTH,
+    },
+    {
+      name: "sidebar title",
+      app: (page) => sidebar(page).locator("p").first(),
+      proto: (page) => shown(page, ".sidebar-title"),
       width: WIDE_WIDTH,
     },
     { name: "main", app: appMain, proto: (page) => shown(page, "main.page") },
@@ -204,39 +232,39 @@ function rowsOf(slug: Slug): MeasureRow[] {
       name: "module line",
       app: (page) => appMain(page).locator('p:has(+ span[aria-hidden="true"])').first(),
       proto: (page) => shown(page, ".module-line p"),
-      slugs: ["dashboard", "catalog"],
+      slugs: ["dashboard"],
     },
     {
       name: "module bar",
       app: (page) => appMain(page).locator('p + span[aria-hidden="true"]').first(),
       proto: (page) => shown(page, ".module-line .progress"),
-      slugs: ["dashboard", "catalog"],
+      slugs: ["dashboard"],
     },
     {
       name: "lesson line",
       app: appFirstLessonLink,
       proto: (page) => shown(page, "a.lesson-line"),
-      slugs: ["dashboard", "catalog"],
+      slugs: ["dashboard"],
       hasGapToNext: true,
     },
     {
       name: "status icon",
       app: (page) => appFirstLessonLink(page).locator("svg[data-status]").first(),
       proto: (page) => shown(page, "a.lesson-line").locator(".status-icon").first(),
-      slugs: ["dashboard", "catalog"],
+      slugs: ["dashboard"],
     },
     {
       name: "next badge",
       app: (page) =>
         appMain(page).locator("a").getByText(nextLessonHeading, { exact: true }).first(),
       proto: (page) => shown(page, ".lesson-line .badge"),
-      slugs: ["dashboard", "catalog"],
+      slugs: ["dashboard"],
     },
     {
       name: "status label",
       app: (page) => appFirstLessonLink(page).getByText(lessonNotStartedLabel, { exact: true }),
       proto: (page) => shown(page, ".lesson-status"),
-      slugs: ["dashboard", "catalog"],
+      slugs: ["dashboard"],
     },
     {
       name: "table head",
@@ -263,25 +291,61 @@ function rowsOf(slug: Slug): MeasureRow[] {
       slugs: ["catalog"],
     },
     {
-      name: "catalog h2",
-      app: (page) => appMain(page).locator("section > h2").first(),
-      proto: (page) => shown(page, ".module-section > h2"),
+      name: "program block",
+      app: (page) => appMain(page).locator("section").first(),
+      proto: (page) => shown(page, "section.program"),
+      slugs: ["catalog"],
+      hasGapToNext: true,
+    },
+    {
+      name: "program button",
+      app: (page) => appMain(page).getByRole("button", { name: programHeading, exact: true }),
+      proto: (page) => shown(page, ".program-trigger"),
       slugs: ["catalog"],
     },
     {
-      name: "catalog disclosure",
-      app: (page) => appMain(page).getByRole("button", { name: outcomesHeading }).first(),
-      proto: (page) => shown(page, ".collapsible-trigger"),
+      name: "module row",
+      app: firstModuleButton,
+      proto: (page) => shown(page, "button.module-row"),
       slugs: ["catalog"],
     },
     {
-      name: "prerequisite note",
-      app: (page) => appMain(page).locator("li > p").first(),
-      proto: (page) => shown(page, ".item-note"),
+      name: "module dot",
+      app: (page) => firstModuleButton(page).locator("[data-dot]"),
+      proto: (page) => shown(page, "button.module-row .dot"),
       slugs: ["catalog"],
     },
   ];
 }
+
+const PROTO_DIALOG = "dialog.dialog[open]";
+
+/** A row of the open module dialog, both sides looked up inside the dialog. */
+function dialogRow(name: string, app: string, proto: string): MeasureRow {
+  return {
+    name: `dialog ${name}`,
+    app: (page) => page.getByRole("dialog").locator(app).first(),
+    proto: (page) => page.locator(`${PROTO_DIALOG} ${proto}`).first(),
+  };
+}
+
+const DIALOG_ROWS: MeasureRow[] = [
+  {
+    name: "dialog",
+    app: (page) => page.getByRole("dialog"),
+    proto: (page) => page.locator(PROTO_DIALOG),
+  },
+  dialogRow("title", "h2", ".dialog-title"),
+  dialogRow("close", `button[aria-label="${closeLabel}"]`, ".dialog-close"),
+  dialogRow("body", '[data-slot="dialog-body"]', ".dialog-body"),
+  dialogRow("caption", "caption > span", "caption > span"),
+  dialogRow("number head", "thead th:nth-child(1)", "thead th:nth-child(1)"),
+  dialogRow("quiz head", "thead th:nth-child(3)", "thead th:nth-child(3)"),
+  dialogRow("lesson title", "tbody th", "tbody th"),
+  dialogRow("lesson link", "tbody th a", "tbody th a"),
+  dialogRow("dot link", "tbody td a", "tbody td a"),
+  dialogRow("dot", "tbody [data-dot]", "tbody .dot"),
+];
 
 const SHEET_ROWS: MeasureRow[] = [
   { name: "Sheet", app: menuDialog, proto: (page) => page.locator("dialog.sheet[open]") },
@@ -403,8 +467,8 @@ async function openPrototype(
   });
   const page = await context.newPage();
   const file = pathToFileURL(path.join(REPO_ROOT, "design/pages", slug, "prototype.html"));
-  await page.goto(`${file.href}#state-${PROTOTYPE_STATE}`);
-  await expect(page.locator("html")).toHaveAttribute("data-active-state", PROTOTYPE_STATE);
+  await page.goto(`${file.href}#state-${PROTOTYPE_STATE[slug]}`);
+  await expect(page.locator("html")).toHaveAttribute("data-active-state", PROTOTYPE_STATE[slug]);
   return page;
 }
 
@@ -435,6 +499,22 @@ for (const slug of SLUGS) {
               (row.width === undefined || row.width === width),
           );
           const measured = await measureRows(rows, app, proto);
+
+          if (slug === "catalog") {
+            await waitForHydration(firstModuleButton(app), "hydrated before the dialog");
+            await firstModuleButton(app).click();
+            await expect(app.getByRole("dialog")).toBeVisible();
+            await proto.locator("button.module-row").first().click();
+            await expect(proto.locator(PROTO_DIALOG)).toBeVisible();
+            await app.screenshot({ path: path.join(slugDir, `app-${width}-${theme}-dialog.png`) });
+            await proto.screenshot({
+              path: path.join(slugDir, `proto-${width}-${theme}-dialog.png`),
+            });
+            Object.assign(measured, await measureRows(DIALOG_ROWS, app, proto));
+            await app.keyboard.press("Escape");
+            await proto.keyboard.press("Escape");
+            await expect(app.getByRole("dialog")).toHaveCount(0);
+          }
 
           if (width === NARROW_WIDTH) {
             await menuButton(app).click();
