@@ -1,3 +1,4 @@
+import type { QuizFile } from "@academy/lesson-schema/schema";
 import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
 import {
   breadcrumbLabel,
@@ -24,7 +25,14 @@ import {
   repoLessons,
 } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { FragmentScanner, forbiddenFragments, MIN_FRAGMENTS, sha256 } from "./leak-fragments";
+import {
+  FragmentScanner,
+  forbiddenFragments,
+  fragmentsOf,
+  MIN_FRAGMENTS,
+  sha256,
+} from "./leak-fragments";
+import { checkButton, checkQuestion, rightPick, wrongPick } from "./ordinary-quiz-page";
 import { passQuiz } from "./quiz-pass";
 import { firstLineOf, RequestFailedError } from "./request-error";
 
@@ -129,6 +137,8 @@ async function fetchChunk(
 
 class BodyCapture {
   readonly bodies = new Map<string, { url: string; body: string }>();
+  /** The bodies of server action replies, each also in `bodies` once settled. */
+  readonly actionReplies: string[] = [];
   /** RSC bodies read through the route, prefetches included. */
   rscResponses = 0;
   private pending: PendingBody[] = [];
@@ -171,6 +181,7 @@ class BodyCapture {
       const text = await response.text();
       // Action responses are not counted: the navigation test's positive control is about RSC payloads.
       if (request.headers().rsc === "1") this.rscResponses += 1;
+      if (isAction) this.actionReplies.push(text);
       settle({ isRead: true, text });
       await route.fulfill({ response, body: text });
     } catch (error) {
@@ -251,6 +262,7 @@ class BodyCapture {
   }
 }
 
+let forbiddenList: readonly string[];
 let scanner: FragmentScanner;
 let theoryFragments: Map<string, string[]>;
 let taskFragments: Map<string, string[]>;
@@ -259,18 +271,19 @@ test.beforeAll(async () => {
   const forbidden = await forbiddenFragments();
   console.log(`forbidden fragments: ${forbidden.fragments.length}`);
   expect(forbidden.fragments.length, "forbidden fragments").toBeGreaterThanOrEqual(MIN_FRAGMENTS);
+  forbiddenList = forbidden.fragments;
   scanner = new FragmentScanner(forbidden.fragments);
   theoryFragments = forbidden.theoryFragments;
   taskFragments = forbidden.taskFragments;
 });
 
-function expectNoLeak(capture: BodyCapture): void {
+function expectNoLeak(capture: BodyCapture, scannedBy: FragmentScanner = scanner): void {
   const startedAt = Date.now();
   let bytes = 0;
   const leaks: string[] = [];
   for (const { url, body } of capture.bodies.values()) {
     bytes += body.length;
-    for (const fragment of scanner.scan(body)) leaks.push(`${url}: ${fragment}`);
+    for (const fragment of scannedBy.scan(body)) leaks.push(`${url}: ${fragment}`);
   }
   console.log(
     `scanned ${bytes} characters in ${capture.bodies.size} distinct bodies, ${Date.now() - startedAt} ms`,
@@ -539,6 +552,63 @@ test.describe("the practice step with a stored quiz record", () => {
     expectNoLeak(capture);
   });
 });
+
+// While an ordinary quiz is answered the browser may get one explanation: that of a question answered right. A fresh
+// user, because the answers are stored, so only on a disposable stack. JavaScript is on: the answers are server action
+// replies, which the capture reads through its route.
+test.describe("an ordinary quiz being answered", () => {
+  test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("PQ-leak: a right answer brings its explanation, a wrong one and an unchecked question bring none", async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(TEST_TIMEOUT_MS);
+    const { quizPath, quiz } = await firstOrdinaryQuiz();
+    const [first, second, ...unchecked] = quiz.questions;
+    if (first === undefined || second === undefined || unchecked.length === 0) {
+      throw new Error("the scan needs a quiz of three questions or more");
+    }
+    const forbiddenSet = new Set(forbiddenList);
+    const forbiddenOf = (question: QuizFile["questions"][number]): string[] =>
+      fragmentsOf(question.explanation).filter((fragment) => forbiddenSet.has(fragment));
+    const earned = new Set(forbiddenOf(first));
+    for (const question of [first, second, ...unchecked]) {
+      if (forbiddenOf(question).length === 0) {
+        throw new Error(
+          `question ${question.id} has no forbidden fragment, its leak could not show`,
+        );
+      }
+    }
+    const unearned = new FragmentScanner(forbiddenList.filter((fragment) => !earned.has(fragment)));
+    await createConfirmedUser(page, bucketAddress);
+    const capture = await startCapture(page, baseURL);
+
+    await page.goto(quizPath);
+    await waitForHydration(checkButton(page), "quiz hydrated before the answers");
+    await (await checkQuestion(page, quiz, 0, rightPick)).click();
+    await checkQuestion(page, quiz, 1, wrongPick);
+    await capture.settle(page);
+
+    expect(
+      new FragmentScanner([...earned]).scan(capture.actionReplies.join("\n")).size,
+      "positive control: the right answer's explanation is in an action reply",
+    ).toBeGreaterThan(0);
+    expectNoLeak(capture, unearned);
+  });
+});
+
+async function firstOrdinaryQuiz(): Promise<{ quizPath: string; quiz: QuizFile }> {
+  for (const { id } of visibleLessons) {
+    const found = findLesson(courseForTests, id);
+    if (found === undefined || !hasStep(stepsOf(id), "quiz")) continue;
+    const quiz = await readQuizFile(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir);
+    if (quizModeOf(quiz.questions.length) !== "ordinary") continue;
+    return { quizPath: lessonStepPath(catalogForTests.id, id, "quiz"), quiz };
+  }
+  throw new Error("the course needs a visible lesson with an ordinary quiz");
+}
 
 test("a client navigation's RSC payloads serve no grader fragment", async ({ page, baseURL }) => {
   test.setTimeout(TEST_TIMEOUT_MS);

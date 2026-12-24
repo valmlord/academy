@@ -7,7 +7,7 @@ import {
   lessonProgress,
   users,
 } from "@academy/db";
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import {
   environmentStartingReason,
@@ -210,12 +210,14 @@ const shotsVariable = process.env.E2E_DESIGN_SHOTS_DIR;
 const shotsDir =
   shotsVariable !== undefined && path.isAbsolute(shotsVariable) ? shotsVariable : undefined;
 const SHOT_WIDTHS = [375, 1280];
+const QUIZ_LEFT_WIDTHS = [375, 1440];
 const SHOT_HEIGHT = 800;
 const SHOT_THEMES = ["light", "dark"] as const;
 // Four page loads in fresh contexts, each hydrating a practice page whose environment starts meanwhile.
 const SHOTS_TIMEOUT_MS = 180_000;
 
-// ADR-0006 item 5 evidence for the AC21 quiz-open state, which the prototype does not draw.
+// ADR-0006 item 5 evidence for the two lessons with only the quiz left: the AC21 quiz-open state, which the
+// prototype does not draw, and the status line with its link (design/pages/lesson-practice `quiz-left`).
 test.describe("shots", () => {
   test.skip(shotsDir === undefined, "needs an absolute directory: E2E_DESIGN_SHOTS_DIR=<dir>");
 
@@ -224,41 +226,78 @@ test.describe("shots", () => {
     context,
     page,
   }) => {
-    if (shotsDir === undefined) throw new NoShotsDirError();
     test.setTimeout(SHOTS_TIMEOUT_MS);
     const address = await useOwnBucket(page);
     const user = await createConfirmedUser(page, address);
     await seedQuizOpen(user.email, "passed");
-    // No path: the session cookie stays in memory, never on disk or in the test output.
-    const signedIn = await context.storageState();
 
-    for (const width of SHOT_WIDTHS) {
-      for (const theme of SHOT_THEMES) {
-        const shotContext = await browser.newContext({
-          viewport: { width, height: SHOT_HEIGHT },
-          storageState: signedIn,
-        });
-        try {
-          await storeTheme(shotContext, theme);
-          const shotPage = await shotContext.newPage();
-          await useOwnBucket(shotPage);
-          trackLoadFailures(shotPage);
-          await shotPage.goto(practicePath);
-          await waitForHydration(runButton(shotPage), "the run button hydrated before the shot");
-          await expect(runButton(shotPage)).toHaveAccessibleDescription(QUIZ_OPEN_REASON);
-          if (theme === "dark") {
-            await expect(shotPage.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
-          } else {
-            await expect(shotPage.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
-          }
-          await shotPage.screenshot({
-            path: path.join(shotsDir, "lesson", `app-quiz-open-${width}-${theme}.png`),
-            fullPage: true,
-          });
-        } finally {
-          await shotContext.close();
-        }
-      }
-    }
+    await shootPractice(browser, context, SHOT_WIDTHS, "lesson/app-quiz-open", (shotPage) =>
+      expect(runButton(shotPage)).toHaveAccessibleDescription(QUIZ_OPEN_REASON),
+    );
+  });
+
+  test("writes lesson-practice/app-quiz-left-{375,1440}-{light,dark}.png of a green lesson with the quiz open", async ({
+    browser,
+    context,
+    page,
+  }) => {
+    test.setTimeout(SHOTS_TIMEOUT_MS);
+    const address = await useOwnBucket(page);
+    const user = await createConfirmedUser(page, address);
+    await storePassedRun(user.email, lesson);
+
+    await shootPractice(
+      browser,
+      context,
+      QUIZ_LEFT_WIDTHS,
+      "lesson-practice/app-quiz-left",
+      async (shotPage) => {
+        await expect(statusLine(shotPage)).toHaveText(quizLeftStatus);
+        await expect(
+          checkRegion(shotPage).getByRole("link", { name: openQuizLabel, exact: true }),
+        ).toBeVisible();
+      },
+    );
   });
 });
+
+/** Shoots the practice step of the user signed in to `context` once `isReady` holds, at every width and theme. */
+async function shootPractice(
+  browser: Browser,
+  context: BrowserContext,
+  widths: readonly number[],
+  file: string,
+  isReady: (page: Page) => Promise<void>,
+): Promise<void> {
+  if (shotsDir === undefined) throw new NoShotsDirError();
+  // No path: the session cookie stays in memory, never on disk or in the test output.
+  const signedIn = await context.storageState();
+  for (const width of widths) {
+    for (const theme of SHOT_THEMES) {
+      const shotContext = await browser.newContext({
+        viewport: { width, height: SHOT_HEIGHT },
+        storageState: signedIn,
+      });
+      try {
+        await storeTheme(shotContext, theme);
+        const shotPage = await shotContext.newPage();
+        await useOwnBucket(shotPage);
+        trackLoadFailures(shotPage);
+        await shotPage.goto(practicePath);
+        await waitForHydration(runButton(shotPage), "the run button hydrated before the shot");
+        await isReady(shotPage);
+        if (theme === "dark") {
+          await expect(shotPage.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
+        } else {
+          await expect(shotPage.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
+        }
+        await shotPage.screenshot({
+          path: path.join(shotsDir, `${file}-${width}-${theme}.png`),
+          fullPage: true,
+        });
+      } finally {
+        await shotContext.close();
+      }
+    }
+  }
+}

@@ -1,6 +1,8 @@
 import path from "node:path";
+import { quizOpenAttempts, users } from "@academy/db";
 import { type QuizFile, requiredCorrect } from "@academy/lesson-schema/schema";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import {
   environmentCreatingStatus,
   environmentPaneTabLabel,
@@ -10,10 +12,21 @@ import {
   moduleNavigationLabel,
   openCourseLabel,
   prerequisiteNotePrefix,
+  quizCheckErrorText,
+  quizCheckingLabel,
+  quizCheckRefusals,
+  quizClosedTitle,
+  quizNavigatorTitle,
   quizNextLabel,
   quizPassedResultLine,
+  quizPassedTitle,
+  quizRestartAfterSendReason,
+  quizRestartErrorText,
   quizScoreLine,
+  quizSummaryHeading,
+  quizToSummaryLabel,
   railLessonStatusText,
+  signInAgainFirstReason,
   stepNextLabel,
   stepTitle,
   taskBlockLabel,
@@ -23,6 +36,7 @@ import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
 import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E, isSwitchOn } from "../playwright.config";
+import { type ActionHold, holdPressedAction, holdServerActions } from "./action-hold";
 import {
   ACTION_TIMEOUT_MS,
   CHECK_RUN_TIMEOUT_MS,
@@ -38,15 +52,21 @@ import {
   trackLoadFailures,
   useOwnBucket,
   waitForHydration,
+  withDatabase,
 } from "./fixtures";
 import {
+  answerQuiz,
   checkButton,
   checkQuestion,
+  chooseOptions,
   type OptionPick,
+  ordinaryHeading,
   pickWrongAt,
   restartButton,
+  rightPick,
+  wrongPick,
 } from "./ordinary-quiz-page";
-import { passQuiz } from "./quiz-pass";
+import { checkFirstQuestion, passQuiz, sendExam } from "./quiz-pass";
 import { runningStatusPattern } from "./running-status";
 import { ENVIRONMENT_START_TIMEOUT_MS, environmentStatus } from "./terminal-page";
 import { setTheme, storeTheme, type Theme } from "./theme";
@@ -57,7 +77,8 @@ import { setTheme, storeTheme, type Theme } from "./theme";
 // shots, all light but the quiz step's failed state, which is also written dark (#608): the theory
 // step of lesson 01 and of lesson 02 with its prerequisite; the quiz step's question, failed and
 // review states on lesson 01, the exam screen of mock exam A and the course's last step (mock exam
-// B's quiz, "Открыть курс"); the practice step of lesson 01 starting, running and, with
+// B's quiz, "Открыть курс"), and, at 375 and 1440 in both themes, every state of an ordinary and of an
+// exam quiz (#782, ordinary-* and exam-*); the practice step of lesson 01 starting, running and, with
 // E2E_TERMINAL=1, after a check run. Full-page shots: the step pages scroll as a document. Not
 // shot: the quiz load error and the environment error, which need an unreadable quiz or a failing
 // service. Each test signs up a fresh user, because the states send answers and start workspaces,
@@ -107,6 +128,7 @@ if (firstCourse === undefined) throw new Error("course/ holds no course");
 const intro = await shotLesson(firstCourse.id, "intro-models-effort");
 const mockExamA = await shotLesson("seven-twenty", "ccd-mock-exam-a");
 const mockExamB = await shotLesson("seven-twenty", "ccd-mock-exam-b");
+const quizOnly = await shotLesson("seven-twenty", "ccd-exam-format");
 const PREREQUISITE_LESSON_ID = "intro-agent-loop";
 const introLesson = await repoLesson(intro.lessonId);
 const prerequisiteLesson = await repoLesson(PREREQUISITE_LESSON_ID);
@@ -244,6 +266,234 @@ for (const width of WIDTHS) {
   });
 }
 
+const QUIZ_WIDTHS = [375, 1440] as const;
+const QUIZ_THEMES: readonly Theme[] = ["light", "dark"];
+// The first `single` question answered wrong and the first `multiple` one, and enough to fail.
+const FIRST_SINGLE_WRONG = 1;
+const FIRST_MULTIPLE = intro.quiz.questions.findIndex((question) => question.type === "multiple");
+if (intro.quiz.questions[FIRST_SINGLE_WRONG]?.type !== "single" || FIRST_MULTIPLE < 2) {
+  throw new Error(`${intro.lessonId} needs a single question 2 and a multiple question after it`);
+}
+
+/** Chooses the right answer of question `index` and holds the check its press sends. */
+async function holdCheck(page: Page, hold: ActionHold, index: number): Promise<void> {
+  const question = intro.quiz.questions[index];
+  if (question === undefined) throw new Error(`${intro.lessonId} has no question ${index + 1}`);
+  await expect(ordinaryHeading(page, intro.quiz, index)).toBeVisible();
+  await chooseOptions(page, question, rightPick(question, index));
+  await holdPressedAction(
+    hold,
+    () => checkButton(page).click(),
+    (body) => body.includes(`"questionId":"${question.id}"`),
+    `the check of question ${index + 1}`,
+  );
+}
+
+function messageOnPage(page: Page, text: string): Locator {
+  // Not the live region, whose hidden text is the same.
+  return page.locator("p:not([role='status'])", { hasText: text }).filter({ visible: true });
+}
+
+/** Makes the open attempt look as if it was started on another version of the quiz. */
+async function changeStoredQuizHash(email: string): Promise<void> {
+  await withDatabase(async (db) => {
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    if (user === undefined) throw new Error(`no user has the address ${email}`);
+    const changed = await db
+      .update(quizOpenAttempts)
+      .set({ quizHash: "another-version" })
+      .where(eq(quizOpenAttempts.userId, user.id))
+      .returning({ attemptId: quizOpenAttempts.attemptId });
+    expect(changed, "the user has one open attempt to change").toHaveLength(1);
+  });
+}
+
+for (const width of QUIZ_WIDTHS) {
+  for (const theme of QUIZ_THEMES) {
+    const run = (
+      browser: Browser,
+      steps: (page: Page, user: TestUser) => Promise<void>,
+    ): Promise<void> =>
+      withFreshUser(
+        browser,
+        width,
+        async (page, user) => {
+          // So no shot catches a fill on its way to the verdict's colour.
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          await steps(page, user);
+        },
+        theme,
+      );
+    const write = async (page: Page, state: string): Promise<void> => {
+      if (shotsDir === undefined) throw new NoShotsDirError();
+      await page.screenshot({
+        path: path.join(shotsDir, "lesson-quiz", `app-${state}-${width}-${theme}.png`),
+        fullPage: true,
+      });
+    };
+
+    test(`step-shots ${width} ${theme}: writes every state of an ordinary quiz`, async ({
+      browser,
+    }) => {
+      test.setTimeout(240_000);
+      const { questions } = intro.quiz;
+      const last = questions.length - 1;
+
+      await run(browser, async (page) => {
+        await openOrdinaryQuiz(page, intro);
+        const hold = await holdServerActions(page);
+        await write(page, "ordinary-question");
+        await holdCheck(page, hold, 0);
+        await expect(page.getByRole("button", { name: quizCheckingLabel })).toBeVisible();
+        await write(page, "ordinary-checking");
+        await hold.abort();
+        await expect(messageOnPage(page, quizCheckErrorText)).toBeVisible();
+        await write(page, "ordinary-check-error");
+
+        // The choice was kept, so a second press checks it.
+        await checkButton(page).click();
+        const verdict = page.locator(".quiz-question [data-verdict='right'][data-slot='button']");
+        await expect(verdict).toBeFocused();
+        await write(page, "ordinary-right");
+        await verdict.click();
+        for (let index = FIRST_SINGLE_WRONG; index <= last; index += 1) {
+          const isWrong = index === FIRST_SINGLE_WRONG || index === FIRST_MULTIPLE;
+          const checked = await checkQuestion(
+            page,
+            intro.quiz,
+            index,
+            isWrong ? wrongPick : rightPick,
+          );
+          if (index === FIRST_SINGLE_WRONG) await write(page, "ordinary-wrong-single");
+          if (index === FIRST_MULTIPLE) await write(page, "ordinary-wrong-multiple");
+          if (index === last) await write(page, "ordinary-last-checked");
+          await checked.click();
+        }
+        await expect(resultGroup(page, intro, questions.length - 2)).toBeFocused();
+        await expect(railRow(page, intro, lessonInProgressLabel)).toBeAttached({
+          timeout: ACTION_TIMEOUT_MS,
+        });
+        await write(page, "ordinary-failed");
+
+        await holdPressedAction(
+          hold,
+          () => restartButton(page).click(),
+          (body) => body.includes('"attemptId"') && !body.includes('"questionId"'),
+          "the restart",
+        );
+        await hold.abort();
+        await expect(messageOnPage(page, quizRestartErrorText)).toBeVisible();
+        await write(page, "ordinary-restart-failed");
+
+        await restartButton(page).click();
+        await expect(ordinaryHeading(page, intro.quiz, 0)).toBeFocused();
+        const [first] = questions;
+        if (first === undefined) throw new Error(`${intro.lessonId} has no question 1`);
+        await chooseOptions(page, first, rightPick(first, 0));
+        await write(page, "ordinary-choice");
+        await answerQuizFromChoice(page);
+        await expect(resultGroup(page, intro, questions.length - 1)).toBeFocused();
+        await write(page, "ordinary-passed");
+      });
+
+      await run(browser, async (page, user) => {
+        await passQuiz(user.email, introLesson);
+        await openPassedQuiz(page);
+        await restartButton(page).click();
+        await expect(ordinaryHeading(page, intro.quiz, 0)).toBeFocused();
+        const verdict = await checkQuestion(page, intro.quiz, 0, rightPick);
+        await write(page, "ordinary-retake");
+        await verdict.click();
+        await changeStoredQuizHash(user.email);
+        await chooseAndCheck(page, 1);
+        await expect(messageOnPage(page, quizCheckRefusals["quiz-changed"])).toBeVisible();
+        await expect(ordinaryHeading(page, intro.quiz, 0)).toBeVisible();
+        await write(page, "ordinary-quiz-changed");
+      });
+
+      await run(browser, async (page, user) => {
+        await openOrdinaryQuiz(page, intro);
+        await checkFirstQuestion(user.email, introLesson);
+        await chooseAndCheck(page, 0);
+        await expect(messageOnPage(page, quizCheckRefusals["other-tab"])).toBeVisible();
+        await expect(ordinaryHeading(page, intro.quiz, 1)).toBeVisible();
+        await write(page, "ordinary-other-tab");
+
+        await page.context().clearCookies();
+        await chooseAndCheck(page, 1);
+        await expect(messageOnPage(page, signInAgainFirstReason)).toBeVisible();
+        await write(page, "ordinary-session-expired");
+      });
+
+      await run(browser, async (page) => {
+        await openOrdinaryQuiz(page, quizOnly);
+        await expect(page.getByRole("heading", { level: 2, name: taskBlockLabel })).toBeVisible();
+        await write(page, "ordinary-quiz-only");
+      });
+    });
+
+    test(`step-shots ${width} ${theme}: writes every state of an exam`, async ({ browser }) => {
+      test.setTimeout(240_000);
+
+      await run(browser, async (page, user) => {
+        await openExam(page, mockExamA);
+        await expect(restartButton(page)).toHaveAccessibleDescription(quizRestartAfterSendReason);
+        await write(page, "exam-start");
+        await toExamSummary(page);
+        await write(page, "exam-summary");
+
+        expect(await sendExam(user.email, mockExamA, 1, wrongPick)).toBe("open");
+        await openExam(page, mockExamA);
+        await expect(restartButton(page)).not.toHaveAttribute("aria-disabled", "true");
+        await toExamSummary(page);
+        await write(page, "exam-failed");
+
+        expect(await sendExam(user.email, mockExamA, 2, wrongPick)).toBe("open");
+        expect(await sendExam(user.email, mockExamA, 3, wrongPick)).toBe("closed");
+        await page.reload();
+        await expect(page.getByRole("group", { name: quizClosedTitle })).toBeVisible();
+        await write(page, "exam-closed");
+      });
+
+      await run(browser, async (page, user) => {
+        expect(await sendExam(user.email, mockExamA, 1, rightPick)).toBe("passed");
+        await page.goto(lessonStepPath(mockExamA.courseId, mockExamA.lessonId, "quiz"));
+        await expect(page.getByRole("group", { name: quizPassedTitle })).toBeVisible();
+        await write(page, "exam-passed");
+      });
+    });
+  }
+}
+
+async function chooseAndCheck(page: Page, index: number): Promise<void> {
+  const question = intro.quiz.questions[index];
+  if (question === undefined) throw new Error(`${intro.lessonId} has no question ${index + 1}`);
+  await expect(ordinaryHeading(page, intro.quiz, index)).toBeVisible();
+  await chooseOptions(page, question, rightPick(question, index));
+  await checkButton(page).click();
+}
+
+/** Checks the right choice already made on question 1, then passes with one wrong answer. */
+async function answerQuizFromChoice(page: Page): Promise<void> {
+  await checkButton(page).click();
+  await page.locator(".quiz-question [data-verdict='right'][data-slot='button']").click();
+  await answerQuiz(page, intro.quiz, pickWrongAt(FIRST_SINGLE_WRONG), 1);
+}
+
+async function openPassedQuiz(page: Page): Promise<void> {
+  await page.goto(lessonStepPath(intro.courseId, intro.lessonId, "quiz"));
+  await expect(resultGroup(page, intro, intro.quiz.questions.length)).toBeVisible();
+  await waitForHydration(restartButton(page), "passed quiz hydrated before the restart");
+}
+
+async function toExamSummary(page: Page): Promise<void> {
+  await page
+    .getByRole("group", { name: quizNavigatorTitle, exact: true })
+    .getByRole("button", { name: quizToSummaryLabel })
+    .click();
+  await expect(page.getByRole("heading", { level: 3, name: quizSummaryHeading })).toBeFocused();
+}
+
 /** Writes the full-page shot of `page` as `<page>/app-<state>-<width>-light.png`. */
 async function writeShot(
   page: Page,
@@ -340,14 +590,15 @@ async function withFreshUser(
   browser: Browser,
   width: number,
   steps: (page: Page, user: TestUser) => Promise<void>,
+  theme: Theme = "light",
 ): Promise<void> {
   const context = await browser.newContext({
     viewport: { width, height: SHOT_HEIGHT },
     storageState: { cookies: [], origins: [] },
   });
   try {
-    // The app reads the stored choice, never the context's colorScheme (e2e/theme.ts); D1 keeps the shots light.
-    await storeTheme(context, "light");
+    // The app reads the stored choice, never the context's colorScheme (e2e/theme.ts).
+    await storeTheme(context, theme);
     const page = await context.newPage();
     const address = await useOwnBucket(page);
     trackLoadFailures(page);
