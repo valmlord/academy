@@ -217,8 +217,8 @@ test("D2 Tab order runs through the top bar, the sidebar, the start button, Мо
   const expected = [
     skipLinkLabel,
     brandName,
-    darkSchemeLabel,
     credentials().email,
+    darkSchemeLabel,
     homeTitle,
     myCoursesTitle,
     ...courses.map((listed) => listed.title),
@@ -230,7 +230,13 @@ test("D2 Tab order runs through the top bar, the sidebar, the start button, Мо
   const visited: string[] = [];
   for (const name of expected) {
     await page.keyboard.press("Tab");
-    const label = await page.evaluate(() => document.activeElement?.textContent ?? "");
+    // The theme toggle has no text: its name is its aria-label.
+    const label = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("aria-label") ??
+        document.activeElement?.textContent ??
+        "",
+    );
     visited.push(label.includes(name) ? name : label);
   }
 

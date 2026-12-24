@@ -30,13 +30,18 @@ function onPressedChange(isPressed: boolean): void {
   writeStoredDark(() => window.localStorage, isPressed);
 }
 
-// design/system/README.md "Header rules": the words stay the accessible name below 48rem, where only the icon shows.
 export function ThemeToggle(): ReactElement {
   const isDark = useSyncExternalStore(subscribeRootClass, isRootDark, isRootDarkOnServer);
   return (
-    <Toggle variant="theme" data-theme-toggle pressed={isDark} onPressedChange={onPressedChange}>
+    <Toggle
+      variant="theme"
+      size="icon-sm"
+      data-theme-toggle
+      aria-label={darkSchemeLabel}
+      pressed={isDark}
+      onPressedChange={onPressedChange}
+    >
       <MoonIcon />
-      <span className="max-md:sr-only">{darkSchemeLabel}</span>
     </Toggle>
   );
 }

@@ -976,15 +976,15 @@ test("E-layout: two panes from 64rem, one pane with the switch below, the URL ke
   for (const paneSwitch of await page.locator(".pane-switch").all()) {
     await expect(paneSwitch).toBeHidden();
   }
-  // Top bar 56, the frame's top gutter 16, the practice box, its bottom gutter 24.
+  // Top bar 52, the frame's top gutter 16, the practice box, its bottom gutter 24.
   expect(await page.evaluate(() => document.documentElement.scrollHeight), "scrollHeight").toBe(
     800,
   );
-  // The box fills the window below the top bar (3.5rem) and the frame's gutters (space-10): a box
+  // The box fills the window below the top bar (3.25rem) and the frame's gutters (space-10): a box
   // sized to its content fails here.
   const layout = page.locator(".lesson-layout");
   const layoutBox = await layout.boundingBox();
-  expect(Math.abs((layoutBox?.height ?? 0) - 704), "practice box height").toBeLessThanOrEqual(1);
+  expect(Math.abs((layoutBox?.height ?? 0) - 708), "practice box height").toBeLessThanOrEqual(1);
   // The box's 1px border makes its bounding box 2px taller than the panes; clientHeight is the
   // height inside the border, and the box has no padding.
   const layoutInnerHeight = await layout.evaluate((element) => element.clientHeight);

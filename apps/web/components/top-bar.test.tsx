@@ -54,7 +54,7 @@ async function fixtureList(): Promise<Extract<CourseList, { kind: "courses" }>> 
 }
 
 describe("the header of the (app) layout", () => {
-  it("holds the brand link, the menu button, the theme toggle and the user menu, with no nav and no current place", async () => {
+  it("holds the brand link, the menu button, the user menu and the theme toggle in this order, with no nav and no current place", async () => {
     await renderLayout();
 
     const banner = screen.getByRole("banner");
@@ -63,9 +63,11 @@ describe("the header of the (app) layout", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual([brandName]);
-    expect(within(banner).getByRole("button", { name: menuLabel })).toBeInTheDocument();
-    expect(within(banner).getByRole("button", { name: darkSchemeLabel })).toBeInTheDocument();
-    expect(within(banner).getByRole("button", { name: SESSION.user.email })).toBeInTheDocument();
+    expect(within(banner).getAllByRole("button")).toEqual([
+      within(banner).getByRole("button", { name: menuLabel }),
+      within(banner).getByRole("button", { name: SESSION.user.email }),
+      within(banner).getByRole("button", { name: darkSchemeLabel }),
+    ]);
     expect(within(banner).queryByRole("navigation")).toBeNull();
     expect(banner.querySelector("[aria-current]")).toBeNull();
   });

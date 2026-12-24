@@ -905,12 +905,16 @@
     height: 12rem;
   }
 }
+/* proto.css --topbar-height: the least height of the top bar (components/top-bar.tsx), and what the practice box
+   below leaves for it. */
+:root {
+  --topbar-height: 3.25rem;
+}
 /* proto.css "Composition: practice working surface": on the practice step the layout is a
    bordered box inside the step frame's `main`. Over 30rem of window height it is the window's
    height less the top bar and 2.5rem, the frame's gutters from 48rem (space-4 above, space-6
    below), and at least 34rem; at 30rem or less it has no height, so the rows above grow it with
-   its content. 3.5rem is the top bar's `min-h-14` (components/top-bar.tsx), a literal because no
-   CSS variable holds it: change the two together. */
+   its content. */
 .step-main > .lesson-layout {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -919,7 +923,7 @@
 }
 @media (height > 30rem) {
   .step-main > .lesson-layout {
-    height: calc(100vh - 3.5rem - 2.5rem);
+    height: calc(100vh - var(--topbar-height) - 2.5rem);
     min-height: 34rem;
   }
 }

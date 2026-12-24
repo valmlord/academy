@@ -1,5 +1,6 @@
 "use client";
 
+import { UserIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { MouseEvent, ReactElement } from "react";
@@ -26,10 +27,11 @@ export interface UserMenuProps {
 
 const LABEL_ID = "user-menu-label";
 
-// design/pages/dashboard, user menu: the email as the button's name, a group named by the email label,
-// the account link item (#223, aria-current on the account page itself) and the sign-out link item to the signed-out sign-in state. The link never navigates by itself: a
-// GET must not sign out, so the click (Radix clicks the item for Enter and Space too) runs the server
-// action, which signs out and then redirects to the same URL.
+// design/pages/dashboard, user menu: an icon button named by the email, a group named by the email label,
+// the account link item (#223, aria-current on the account page itself) and the sign-out link item to the
+// signed-out sign-in state. The link never navigates by itself: a GET must not sign out, so the click (Radix
+// clicks the item for Enter and Space too) runs the server action, which signs out and then redirects to the
+// same URL.
 export function UserMenu({ email, signOut }: UserMenuProps): ReactElement {
   const isAccountPage = usePathname() === ACCOUNT_PATH;
 
@@ -44,8 +46,9 @@ export function UserMenu({ email, signOut }: UserMenuProps): ReactElement {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm">
-          <span className="block max-w-56 min-w-0 truncate max-[30rem]:max-w-24">{email}</span>
+        <Button variant="outline" size="icon-sm">
+          <UserIcon />
+          <span className="sr-only">{email}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
