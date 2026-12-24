@@ -485,6 +485,31 @@ export const regionKeyHintMacParts: readonly KeyHintPart[] = [
   { kind: "text", text: " (клавиша Ю): следующая область" },
 ];
 
+// Practice workspace: design/pages/lesson-practice/acceptance.md, Copy.
+export const filesHeading = "Файлы";
+export const newFileLabel = "Новый файл";
+export const newFolderLabel = "Новая папка";
+export const searchFilesLabel = "Поиск файлов";
+export const searchInFilesLabel = "Поиск в файлах";
+export const refreshFilesLabel = "Обновить";
+export const filesNotReadyText = "Файлы появятся, когда окружение запустится";
+export const pageGuideHeading = "Как устроена страница";
+export const pageGuideItems: readonly string[] = [
+  "Слева дерево файлов рабочей папки.",
+  "В центре задание, вывод проверки и открытые файлы.",
+  "Внизу два терминала, задание и эта инструкция.",
+  'Справа панель "Инструменты": проверка, показ дерева и нижней панели, клавиши, действия с окружением.',
+];
+export const regionKeysText =
+  "F6 переходит к следующей области, Shift+F6 к предыдущей. То же делают Ctrl+Shift+. (клавиша Ю) и Ctrl+Shift+, (клавиша Б), в том числе внутри терминала и редактора.";
+export const regionKeysLabel = "Клавиши";
+export const regionKeyList: ReadonlyArray<{ keys: readonly string[]; action: string }> = [
+  { keys: ["F6"], action: "следующая область" },
+  { keys: ["Shift", "F6"], action: "предыдущая область" },
+  { keys: ["Ctrl", "Shift", "."], action: "следующая область, если F6 занята" },
+  { keys: ["Ctrl", "Shift", ","], action: "предыдущая область, если F6 занята" },
+];
+
 // design/pages/lesson/acceptance.md, Copy "environment status", "environment notes" (the slow start) and
 // "environment errors".
 export const environmentCreatingStatus = "Создаём окружение";
