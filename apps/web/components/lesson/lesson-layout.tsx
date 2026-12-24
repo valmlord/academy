@@ -232,7 +232,7 @@ export function LessonLayout({
           onValueChange={setSplit}
           label={splitHandleLabel}
           tooltip={splitHandleTooltip}
-          layoutWidth={layoutWidth}
+          layoutLength={layoutWidth}
         />
         {environment}
       </div>

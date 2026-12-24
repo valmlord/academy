@@ -9,6 +9,7 @@ import {
   nextPreset,
   type SplitRange,
   splitRange,
+  splitTravel,
 } from "./split";
 
 // The split rules of design 2.4 (lesson-environment.md F9.3, A8): S1-S6.
@@ -129,6 +130,29 @@ describe("keyedSplit", () => {
     expect(keyedSplit("End", 50, range)).toBe(66);
     expect(keyedSplit("Enter", 50, range)).toBe(35);
     expect(keyedSplit("Tab", 50, range)).toBeNull();
+  });
+});
+
+describe("a splitter of the bottom panel's height", () => {
+  const range = { min: 15, max: 75 };
+  const presets = [35, 50, 20];
+
+  it("grows on Up, shrinks on Down and leaves the arrows of the other axis alone", () => {
+    expect(keyedSplit("ArrowUp", 35, range, "y", presets)).toBe(40);
+    expect(keyedSplit("ArrowDown", 35, range, "y", presets)).toBe(30);
+    expect(keyedSplit("ArrowLeft", 35, range, "y", presets)).toBeNull();
+    expect(keyedSplit("ArrowRight", 35, range, "y", presets)).toBeNull();
+  });
+
+  it("cycles its own presets on Enter", () => {
+    expect(keyedSplit("Enter", 35, range, "y", presets)).toBe(50);
+    expect(keyedSplit("Enter", 50, range, "y", presets)).toBe(20);
+    expect(keyedSplit("Enter", 20, range, "y", presets)).toBe(35);
+  });
+
+  it("grows when the pointer goes up and ignores a sideways move", () => {
+    expect(dragSplit(35, splitTravel(300, -100, "y"), 1000, range)).toBe(45);
+    expect(dragSplit(35, splitTravel(300, 100, "y"), 1000, range)).toBe(25);
   });
 });
 

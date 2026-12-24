@@ -1,5 +1,11 @@
-// The split of the two-pane lesson layout, as a percentage of the layout width given to the lesson pane
+// The value of a splitter: the share of one region along the splitter's axis, in percent
 // (design/flows/lesson-environment.md F9.3, A8). Pure, so every rule is checked without layout.
+
+/**
+ * "x" is the share of a region at the left edge, so a move to the right grows it; "y" the share of a region at the
+ * bottom edge, so a move up grows it.
+ */
+export type SplitAxis = "x" | "y";
 
 /** The effective limits of the split, whole percentages, `min <= max`. */
 export interface SplitRange {
@@ -18,6 +24,9 @@ export const SPLIT_PRESETS: readonly number[] = [50, 35, 65];
 
 // proto.js `SPLIT_STEP`: one arrow key moves the split by 5 %.
 const KEY_STEP_PERCENT = 5;
+
+const GROW_KEY: Record<SplitAxis, string> = { x: "ArrowRight", y: "ArrowUp" };
+const SHRINK_KEY: Record<SplitAxis, string> = { x: "ArrowLeft", y: "ArrowDown" };
 
 // lesson-environment.md:202: a press that moves less than 4 px is a click, not a drag.
 const CLICK_SLOP_PX = 4;
@@ -67,33 +76,44 @@ export function nextPreset(
 }
 
 /** The value a key sets, or `null` for a key the handle does not handle (its default action stays). */
-export function keyedSplit(key: string, value: number, range: SplitRange): number | null {
+export function keyedSplit(
+  key: string,
+  value: number,
+  range: SplitRange,
+  axis: SplitAxis = "x",
+  presets: readonly number[] = SPLIT_PRESETS,
+): number | null {
   switch (key) {
-    case "ArrowLeft":
-      return clampSplit(value - KEY_STEP_PERCENT, range);
-    case "ArrowRight":
+    case GROW_KEY[axis]:
       return clampSplit(value + KEY_STEP_PERCENT, range);
+    case SHRINK_KEY[axis]:
+      return clampSplit(value - KEY_STEP_PERCENT, range);
     case "Home":
       return range.min;
     case "End":
       return range.max;
     case "Enter":
-      return nextPreset(value, range);
+      return nextPreset(value, range, presets);
     default:
       return null;
   }
 }
 
-export function isClick(dxPx: number): boolean {
-  return Math.abs(dxPx) < CLICK_SLOP_PX;
+/** How far the pointer went along `axis`, positive in the direction that grows the share. */
+export function splitTravel(dxPx: number, dyPx: number, axis: SplitAxis): number {
+  return axis === "x" ? dxPx : -dyPx;
+}
+
+export function isClick(travelPx: number): boolean {
+  return Math.abs(travelPx) < CLICK_SLOP_PX;
 }
 
 /** The split moves by the pointer's travel (design D-5), so a press without movement keeps the value. */
 export function dragSplit(
   startValue: number,
-  dxPx: number,
-  layoutWidthPx: number,
+  travelPx: number,
+  layoutLengthPx: number,
   range: SplitRange,
 ): number {
-  return clampSplit(Math.round(startValue + (dxPx / layoutWidthPx) * 100), range);
+  return clampSplit(Math.round(startValue + (travelPx / layoutLengthPx) * 100), range);
 }

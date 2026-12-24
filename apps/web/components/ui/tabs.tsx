@@ -12,8 +12,10 @@ import type * as React from "react";
 // tabindex=0 makes it a Tab stop that must show the ring (WCAG 2.4.7). The line variant (proto.css
 // `.tabs-list[data-variant="line"]`, #517) is opt-in, so the one-pane switch keeps the pill: no track, a 1px
 // border rule, the selected trigger in foreground with a 2px foreground bar on the rule, triggers space-6
-// apart and space-6 above the panel. It adds no outline or ring utility, so the global ring stays. No icons
-// or vertical layout: no state uses them.
+// apart and space-6 above the panel. It adds no outline or ring utility, so the global ring stays. The strip
+// variant (proto.css `.tabs-list[data-variant="strip"]`, #764) is flush on its panel: 1px between tabs, the
+// selected one on the panel's surface with a 2px primary line at its top; a strip too long for its region scrolls
+// sideways, so its ring is inset, where the strip cannot cut it. No icons or vertical layout: no state uses them.
 
 // Exported for the one-pane switch (#106), a hand-built tablist that must look exactly like these tabs.
 export const tabsListClassName =
@@ -25,7 +27,23 @@ const lineListClassName =
 const lineTriggerClassName =
   "relative inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-muted-foreground transition-colors after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 hover:text-foreground aria-selected:text-foreground aria-selected:after:bg-foreground";
 
-export type TabsVariant = "default" | "line";
+const stripListClassName =
+  "flex w-full flex-none flex-nowrap overflow-x-auto overflow-y-hidden border-b border-border bg-muted text-muted-foreground";
+const stripTriggerClassName =
+  "inline-flex min-h-8 flex-none cursor-pointer items-center gap-2 border-r border-border px-3 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-[inset_0_2px_0_var(--primary)]";
+
+export type TabsVariant = "default" | "line" | "strip";
+
+const LIST_CLASS_NAME: Record<TabsVariant, string> = {
+  default: tabsListClassName,
+  line: lineListClassName,
+  strip: stripListClassName,
+};
+const TRIGGER_CLASS_NAME: Record<TabsVariant, string> = {
+  default: tabsTriggerClassName,
+  line: lineTriggerClassName,
+  strip: stripTriggerClassName,
+};
 
 function Tabs({
   className,
@@ -34,7 +52,10 @@ function Tabs({
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
-      className={cn("flex min-w-0 flex-col gap-2 has-[>[data-variant=line]]:gap-6", className)}
+      className={cn(
+        "flex min-w-0 flex-col gap-2 has-[>[data-variant=line]]:gap-6 has-[>[data-variant=strip]]:gap-0",
+        className,
+      )}
       {...props}
     />
   );
@@ -49,7 +70,7 @@ function TabsList({
     <TabsPrimitive.List
       data-slot="tabs-list"
       data-variant={variant}
-      className={cn(variant === "line" ? lineListClassName : tabsListClassName, className)}
+      className={cn(LIST_CLASS_NAME[variant], className)}
       {...props}
     />
   );
@@ -66,7 +87,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       data-variant={variant}
-      className={cn(variant === "line" ? lineTriggerClassName : tabsTriggerClassName, className)}
+      className={cn(TRIGGER_CLASS_NAME[variant], className)}
       {...props}
     />
   );
