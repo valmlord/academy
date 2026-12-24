@@ -11,37 +11,42 @@ import {
 import {
   allCoursesLabel,
   brandName,
+  courseProgressLabel,
   darkSchemeLabel,
-  durationLabel,
   emailLabel,
   homeTitle,
   learningTitle,
+  lessonNotStartedLabel,
   moduleNavigationLabel,
-  moduleProgressLabel,
-  moduleUncountedLessonsNote,
+  moduleNotStartedMark,
   myCoursesTitle,
-  nextLessonHeading,
-  noModuleLessonsMessage,
-  noPassedLessonsMessage,
+  nextLessonTitle,
   notificationsHeading,
   passwordLabel,
   programHeading,
   progressValueText,
+  projectPrefix,
+  projectProgressLabel,
   sessionExpiredMessage,
   signInAgainLabel,
   signInLabel,
   skipLinkLabel,
-  startLessonLabel,
   stepNextLabel,
   stepTitle,
 } from "../lib/copy";
-import { lessonLineTitle, moduleHeading } from "../lib/course/line-text";
-import type { LessonNode, ModuleNode } from "../lib/course/read";
-import { isLessonVisible } from "../lib/course/view";
+import type { CourseTree, LessonNode, ModuleNode } from "../lib/course/read";
+import {
+  FIRST_RUN_PROGRESS,
+  isLessonVisible,
+  type ModuleView,
+  projectModuleOf,
+  toModuleViews,
+} from "../lib/course/view";
 import { hasStep } from "../lib/lesson-steps/steps";
 import { countedCheckCount } from "../lib/progress/rules";
 import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
-import { repoCatalog, repoCourse, repoDashboard, repoLessons } from "./course";
+import { repoCourse, repoCourses, repoDashboard, repoLessons } from "./course";
+import { cardLink, cardSection, dashboardModuleButton } from "./dashboard-page";
 import {
   AFTER_CONTENT_MS,
   DOCUMENT_LOAD_KEY,
@@ -72,6 +77,7 @@ import {
   LOADING_STATE_HOLD_MS,
 } from "./held-navigation";
 import { expectFocusKept, holdRefresh, STAY_WINDOW_MS } from "./held-refresh";
+import { dialogLessonLink, openDialogFrom } from "./module-dialog";
 import { isRequestForPath, watchRequests } from "./request-watch";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
@@ -107,16 +113,41 @@ function isCountedVisible(module: ModuleNode, node: LessonNode): boolean {
   return isLessonVisible(module, node) && countedCheckCount(node.lesson) >= 1;
 }
 
-test("D1 the dashboard shows the first-run Card, the course line, Мои курсы and the program (AC1-AC4)", async ({
+/** The course's modules as the dashboard shows them on a first run; marks change only the dialogs' dots. */
+function firstRunModules(course: CourseTree): ModuleView[] {
+  return toModuleViews(course, FIRST_RUN_PROGRESS, { kind: "failed" }, new Set());
+}
+
+/** The buttons' names on a first run; a module with no visible lesson has no button. */
+function firstRunButtonNames(course: CourseTree): string[] {
+  return firstRunModules(course)
+    .filter((module) => module.lessons.length > 0)
+    .map(
+      ({ isProject, title, dot }) =>
+        `${isProject ? projectPrefix : ""}${title}${dot === null ? "" : moduleNotStartedMark}`,
+    );
+}
+
+/** The repo course's project module and its first counted lesson, which Card 2 opens on a first run. */
+async function repoProject(): Promise<{ title: string; lessonId: string; total: number }> {
+  const module = projectModuleOf(await repoCourse());
+  const counted = module?.lessons.filter((node) => isCountedVisible(module, node)) ?? [];
+  const [first] = counted;
+  if (module === undefined || first === undefined) {
+    throw new Error("the repo course needs a project module with a counted lesson for Card 2");
+  }
+  return { title: module.module.title, lessonId: first.lesson.id, total: counted.length };
+}
+
+test("D1 the dashboard shows both cards of a first run and every course's modules (AC1-AC5)", async ({
   page,
   baseURL,
 }) => {
   if (baseURL === undefined) throw new Error("baseURL is not configured in playwright.config.ts");
   const dashboard = await repoDashboard();
-  const program = await repoCatalog();
   // The expected Card comes from the course tree, not from toDashboardView, so a wrong choice of the next
-  // lesson in the dashboard view cannot also move the expectation (AC1 as amended by D6: the first visible
-  // lesson with a counted check).
+  // lesson in the dashboard view cannot also move the expectation (ADR-0007 rule 8 as amended by #101, D6: the first
+  // visible lesson with a counted check).
   const course = await repoCourse();
   const firstModule = course.modules.find((module) =>
     module.lessons.some((node) => isCountedVisible(module, node)),
@@ -125,6 +156,7 @@ test("D1 the dashboard shows the first-run Card, the course line, Мои кур�
   if (firstModule === undefined || next === undefined) {
     throw new Error("the course needs a visible lesson with a counted check");
   }
+  const project = await repoProject();
   const origin = new URL(baseURL).origin;
   const responses: Response[] = [];
   // Registered before goto, so the document and every asset it loads are seen.
@@ -137,63 +169,35 @@ test("D1 the dashboard shows the first-run Card, the course line, Мои кур�
 
   expect(documentResponse?.ok()).toBe(true);
   await expect(page.getByRole("heading", { level: 1, name: homeTitle })).toBeVisible();
-  const card = page.getByRole("region", { name: nextLessonHeading });
-  await expect(card.getByText(course.title, { exact: true })).toBeVisible();
-  await expect(card.getByText(next.title, { exact: true })).toBeVisible();
+  const card = cardSection(page);
+  await expect(card.getByText(firstModule.module.title, { exact: true })).toBeVisible();
   await expect(card.getByText(next.outcomes[0] ?? "", { exact: true })).toBeVisible();
-  await expect(card.getByText(durationLabel(next.estimatedMinutes), { exact: true })).toBeVisible();
-  await expect(card.getByRole("link", { name: startLessonLabel })).toHaveAttribute(
-    "href",
-    lessonPath(dashboard.courseId, next.id),
-  );
+  await expect(cardLink(page)).toHaveText(nextLessonTitle(next.title));
+  await expect(cardLink(page)).toHaveAttribute("href", lessonPath(course.id, next.id));
   const main = page.locator("main");
-  await expect(main.getByText(noPassedLessonsMessage, { exact: true })).toBeVisible();
-  await expect(main.getByRole("progressbar", { name: noPassedLessonsMessage })).toHaveAttribute(
-    "aria-valuetext",
-    progressValueText(0, dashboard.totalLessons),
-  );
-  await expect(main.getByRole("link", { name: myCoursesTitle, exact: true })).toHaveAttribute(
+  await expect(main.getByRole("link", { name: project.title, exact: true })).toHaveAttribute(
     "href",
-    MY_COURSES_PATH,
+    lessonPath(course.id, project.lessonId),
   );
-  const programRegion = page.getByRole("region", { name: programHeading });
-  await expect(programRegion.getByRole("heading", { level: 3 })).toHaveText(
-    course.modules.map((module) =>
-      moduleHeading({ number: module.number, title: module.module.title }),
-    ),
-  );
-  for (const module of program.modules) {
-    const section = programRegion.getByRole("region", { name: moduleHeading(module), exact: true });
-    if (module.line === null) {
-      await expect(section.getByText(noModuleLessonsMessage, { exact: true })).toBeVisible();
-    } else {
-      if (module.line.kind === "count") {
-        await expect(
-          section.getByText(moduleProgressLabel(0, module.line.total), { exact: true }),
-        ).toBeVisible();
-      }
-      if (module.line.uncounted >= 1) {
-        await expect(
-          section.getByText(moduleUncountedLessonsNote(module.line.uncounted), { exact: true }),
-        ).toBeVisible();
-      } else {
-        await expect(section.locator("p")).toHaveCount(module.line.kind === "count" ? 1 : 0);
-      }
-    }
-    for (const lesson of module.lessons) {
-      await expect(
-        section.getByRole("link").filter({ hasText: lessonLineTitle(lesson) }),
-      ).toHaveAttribute("href", lessonPath(program.id, lesson.id));
-    }
-  }
-  const marker = programRegion.getByText(nextLessonHeading, { exact: true });
-  await expect(marker).toHaveCount(1);
-  // `has` is queried inside each link, so the marker locator is page-relative there, not programRegion-relative.
+  await expect(main.getByText(lessonNotStartedLabel, { exact: true })).toBeVisible();
   await expect(
-    programRegion
-      .getByRole("link")
-      .filter({ has: page.getByText(nextLessonHeading, { exact: true }) }),
-  ).toHaveAttribute("href", lessonPath(dashboard.courseId, next.id));
+    main.getByRole("progressbar", { name: courseProgressLabel, exact: true }),
+  ).toHaveAttribute("aria-valuetext", progressValueText(0, dashboard.totalLessons));
+  await expect(
+    main.getByRole("progressbar", { name: projectProgressLabel, exact: true }),
+  ).toHaveAttribute("aria-valuetext", progressValueText(0, project.total));
+  await expect(main.getByRole("link", { name: myCoursesTitle, exact: true })).toHaveCount(0);
+  const courses = await repoCourses();
+  const programRegion = page.getByRole("region", { name: programHeading, exact: true });
+  await expect(programRegion.getByRole("heading", { level: 3 })).toHaveText(
+    courses.map(({ title }) => title),
+  );
+  for (const listed of courses) {
+    const buttons = programRegion
+      .getByRole("list", { name: listed.title, exact: true })
+      .getByRole("button");
+    await expect(buttons).toHaveText(firstRunButtonNames(listed));
+  }
   await expect(page.getByRole("button", { name: credentials().email, exact: true })).toBeVisible();
   const staticResponses = responses.filter((r) =>
     new URL(r.url()).pathname.startsWith("/_next/static/"),
@@ -208,13 +212,15 @@ test("D1 the dashboard shows the first-run Card, the course line, Мои кур�
   expect(horizontalOverflow, "horizontal scroll at 375").toBeLessThanOrEqual(0);
 });
 
-test("D2 Tab order runs through the top bar, the sidebar, the start button, Мои курсы and the lesson lines", async ({
+test("D2 Tab order runs through the top bar, the sidebar, the two cards, the collapse button and the module buttons", async ({
   page,
 }) => {
-  const program = await repoCatalog();
+  const { next } = await repoDashboard();
+  if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+  const project = await repoProject();
   await page.goto("/");
   // Not the h1: it is in the page shell, so the loading state shows it too (#334).
-  await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
+  await expect(cardLink(page)).toBeVisible();
   const expected = [
     skipLinkLabel,
     brandName,
@@ -224,9 +230,10 @@ test("D2 Tab order runs through the top bar, the sidebar, the start button, Мо
     darkSchemeLabel,
     homeTitle,
     myCoursesTitle,
-    startLessonLabel,
-    myCoursesTitle,
-    ...program.modules.flatMap((module) => module.lessons.map(lessonLineTitle)),
+    nextLessonTitle(next.title),
+    project.title,
+    programHeading,
+    ...(await repoCourses()).flatMap(firstRunButtonNames),
   ];
 
   const visited: string[] = [];
@@ -243,6 +250,27 @@ test("D2 Tab order runs through the top bar, the sidebar, the start button, Мо
   }
 
   expect(visited).toEqual(expected);
+});
+
+test("DG1 a module of the second course opens its dialog with that course's lessons, and Escape returns to its button (AC6, AC7)", async ({
+  page,
+}) => {
+  const [, second] = await repoCourses();
+  if (second === undefined) throw new Error("course/ needs a second course");
+  const module = firstRunModules(second).find(({ lessons }) => lessons.length > 0);
+  if (module === undefined) throw new Error(`${second.id} needs a module with a visible lesson`);
+  await page.goto("/");
+  const button = dashboardModuleButton(page, second.title, module.title);
+
+  const dialog = await openDialogFrom(page, button, `module ${module.id} of ${second.id}`);
+
+  await expect(dialog).toHaveAccessibleName(module.title);
+  for (const lesson of module.lessons) {
+    await expect(dialogLessonLink(dialog, second.id, lesson.id)).toHaveCount(1);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused();
 });
 
 test("a rejected session fills the existing alert container without moving focus (F2.1)", async ({
@@ -280,7 +308,7 @@ test("skip link is the first stop and moves focus to main, which draws the inset
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
+  await expect(cardLink(page)).toBeVisible();
 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: skipLinkLabel })).toBeFocused();
@@ -325,7 +353,7 @@ test("main keeps focus when the dashboard replaces the loading fallback of a hel
     "still the loading state after F6: is the stack started with compose.e2e-hold.yaml?",
   ).toHaveCount(7);
 
-  await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible({
+  await expect(cardSection(page)).toBeVisible({
     timeout: LOADING_STATE_HOLD_MS + HOLD_RELEASE_MARGIN_MS,
   });
   await expect(skeletons).toHaveCount(0);
@@ -373,7 +401,7 @@ test("the first load shows seven aria-hidden Skeletons after the h1 and the empt
   const response = await page.goto("/");
 
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+  await expect(cardSection(page)).toBeVisible();
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
   const record: unknown = await page.evaluate((key) => Reflect.get(window, key), SKELETON_RECORD);
   expect(record).toEqual({ added: 7, exposed: 0, isEmptyStatusAfterH1: true });
@@ -427,7 +455,7 @@ test.describe("NV8 a document load of /", () => {
     await installSampler(page);
     // The first load is not held: the cookie is set only for the reload it is meant for.
     await page.goto("/");
-    await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+    await expect(cardSection(page)).toBeVisible();
 
     await holdDashboardRead(page.context(), HANDOVER_READ_HOLD_MS);
     await page.reload({ waitUntil: "commit" });
@@ -496,8 +524,7 @@ test("the Card and top bar walk announces the lesson title, then the home title 
     );
 
   await page.goto("/");
-  const card = page.getByRole("region", { name: nextLessonHeading });
-  const start = card.getByRole("link", { name: startLessonLabel });
+  const start = cardLink(page);
   await waitForHydration(start, "the Card link hydrated before the click");
   await start.click();
   // The first-run Card links the bare lesson URL, which redirects a lesson not started to its theory step.
@@ -530,11 +557,10 @@ const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }
     walkOn: async (page) => {
       const { courseId, next } = await repoDashboard();
       if (next === null) throw new Error("the repo course needs a next lesson for the Card");
-      const card = page.getByRole("region", { name: nextLessonHeading });
       return {
         from: "/",
         path: lessonPath(courseId, next.id),
-        link: card.getByRole("link", { name: startLessonLabel }),
+        link: cardLink(page),
         title: stepTitle("theory", next.title),
       };
     },
@@ -741,7 +767,7 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
 
   async function openDashboard(page: Page): Promise<void> {
     await page.goto("/");
-    await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+    await expect(cardSection(page)).toBeVisible();
     await waitForHydration(brandLink(page), "brand link hydrated before the press");
     await waitForHydration(
       sidebarLink(page, homeTitle),
@@ -868,7 +894,7 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
       key: SAMPLER_KEY,
       windowMs: heldHandoverWindowMs,
     });
-    const card = page.getByRole("region", { name: nextLessonHeading });
+    const card = cardSection(page);
     await page.goto(catalogPath((await repoCourse()).id));
     // Both presses go to this one link: LD5 records the activated element, and a press of another link would be a
     // focus move of the learner's, not NV5.
@@ -965,7 +991,7 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     const { courseId, next } = await repoDashboard();
     if (next === null) throw new Error("the repo course needs a next lesson for the Card");
     const theory = lessonStepPath(courseId, next.id, "theory");
-    const card = page.getByRole("region", { name: nextLessonHeading });
+    const card = cardSection(page);
     const lessonHeading = page.getByRole("heading", { level: 1, name: next.title });
     await page.goto(theory);
     await waitForHydration(brandLink(page), "brand link hydrated before the skip link");

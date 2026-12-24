@@ -4,7 +4,7 @@ import path from "node:path";
 import { createElement, memo } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { CourseTree } from "@/lib/course/read";
-import { FIRST_RUN_PROGRESS, findLesson, toCourseProgram } from "@/lib/course/view";
+import { findLesson, visibleLessonsOf } from "@/lib/course/view";
 import {
   type CourseFixture,
   createCourseFixture,
@@ -367,9 +367,10 @@ describe("the repository course", () => {
     () => {
       const started = performance.now();
       const lessons = trees.flatMap((tree) =>
-        toCourseProgram(tree, FIRST_RUN_PROGRESS)
-          .modules.flatMap((module) => module.lessons)
-          .map((lesson) => ({ courseId: tree.id, lessonId: lesson.id })),
+        visibleLessonsOf(tree).map(({ node }) => ({
+          courseId: tree.id,
+          lessonId: node.lesson.id,
+        })),
       );
       const unreached = lessons.filter(({ courseId, lessonId }) => {
         const theoryStrings = texts

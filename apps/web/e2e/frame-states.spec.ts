@@ -12,12 +12,11 @@ import {
   homeTitle,
   mentorRemarksErrorText,
   mentorRemarksHeading,
-  myCoursesTitle,
+  noReadyLessonsMessage,
   programHeading,
   progressUnavailableCardNote,
   progressUnavailableTitle,
   retryLabel,
-  startLessonLabel,
 } from "../lib/copy";
 import { type CourseStage, createCourseStage } from "../lib/course-stage";
 import { catalogPath, MY_COURSES_PATH } from "../lib/routes";
@@ -25,7 +24,8 @@ import { COURSE_DIR, type DockerRun, resolveStackWebContainer } from "../lib/sta
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { countedLessonIds } from "./all-done-user";
 import { ACTION_TIMEOUT_MS, runButton, statusLine } from "./check-run-page";
-import { FIXTURE_COURSE_ROOT, fixtureCourse, repoCourse, repoCourses } from "./course";
+import { FIXTURE_COURSE_ROOT, repoCourse, repoCourses } from "./course";
+import { cardLink } from "./dashboard-page";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { sidebarLink } from "./frame";
 import { createProgressFault, type ProgressFault } from "./progress-read-fault";
@@ -293,7 +293,7 @@ test("F6-M3 on the my courses root error the third F6 lands on the retry button 
   await expectThirdF6LandsOn(page, retry, "the retry button");
 });
 
-test("F6-D1 on a dashboard with no Card and no visible lesson the third F6 lands on the my courses link (F32)", async ({
+test("F6-D1 on a dashboard with no Card and no visible lesson the third F6 lands on main (F32)", async ({
   page,
 }) => {
   if (courses.some((tree) => tree.id === STAGED_ID)) throw new StagedCourseIdTakenError(STAGED_ID);
@@ -308,12 +308,10 @@ test("F6-D1 on a dashboard with no Card and no visible lesson the third F6 lands
 
   await page.goto("/");
   const main = page.getByRole("main");
-  const myCoursesLink = main.getByRole("link", { name: myCoursesTitle, exact: true });
-  await waitForHydration(myCoursesLink, "dashboard hydrated");
-  const stagedTitle = (await fixtureCourse(STAGED_ID)).title;
-  await expect(main.getByText(stagedTitle, { exact: true })).toBeVisible();
+  await expect(main.getByText(noReadyLessonsMessage, { exact: true })).toBeVisible();
+  await waitForHydration(sidebarLink(page, homeTitle), "dashboard hydrated");
 
-  await expectThirdF6LandsOn(page, myCoursesLink, "the my courses link");
+  await expectThirdF6LandsOn(page, main, "main");
 });
 
 // The progress read fails for every page load (progress-read-fault.ts renames lesson_progress), so each test signs a
@@ -344,7 +342,7 @@ test.describe("progress error", () => {
     await page.goto("/");
     const main = page.getByRole("main");
     await expect(main.getByText(progressUnavailableCardNote, { exact: true })).toBeVisible();
-    await expect(main.getByRole("link", { name: startLessonLabel, exact: true })).toBeVisible();
+    await expect(cardLink(page)).toBeVisible();
 
     await expectNoHorizontalScrollEverywhere(page, "the dashboard progress error");
   });
@@ -397,8 +395,9 @@ test.describe("progress error", () => {
 });
 
 // The mentor remarks read fails (#741, dashboard AC12): progress-read-fault.ts renames attempts, which on the
-// dashboard only the remarks read uses, so the Card and the program render as without the failure. Here and not in
-// mentor-remarks.spec.ts, because that spec runs in the main suite, where a renamed table would break parallel specs.
+// dashboard only the remarks read and the check marks read use, so the cards and the program render as without the
+// failure and only the dialogs' step dots stay empty. Here and not in mentor-remarks.spec.ts, because that spec runs in
+// the main suite, where a renamed table would break parallel specs.
 test.describe("remarks error", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

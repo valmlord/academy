@@ -358,10 +358,9 @@ export function sourceCheckedLabel(date: string): string {
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": a tab whose text cannot be read.
 export const lessonTextErrorTitle = "Не удалось загрузить текст урока";
 
-// design/flows/ia.md, copy register "dashboard (F4, F18)": the Card, its button and the first-run course
-// line; the passed-of-total count for a module line and as the course bar's value text.
+// design/flows/ia.md, copy register "dashboard (F4, F18)": the next lesson, which nextLessonMark says in a module dialog;
+// the first-run course line; the passed-of-total count of a module line and of a bar's value text.
 export const nextLessonHeading = "Следующий урок";
-export const startLessonLabel = "Начать";
 // design/pages/dashboard/acceptance.md, Copy rows "Cards" and "bars (names)" (#793).
 export function nextLessonTitle(title: string): string {
   return `Урок: ${title}`;
@@ -419,8 +418,6 @@ export function moduleUncountedLessonsNote(count: number): string {
   return `Платформа пока не проверяет ${count} ${noun}, поэтому они не входят в прогресс модуля`;
 }
 
-// design/pages/dashboard/acceptance.md, Copy "continue" (F4.3, R5): the Card's button for a started lesson.
-export const continueLessonLabel = "Продолжить";
 // Copy "course line": N completed counted lessons of M (ADR-0007 rule 8); N >= 1, else noPassedLessonsMessage.
 export function passedLessonsLine(passed: number, total: number): string {
   return `Пройдено уроков: ${passed} из ${total}`;

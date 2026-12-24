@@ -17,7 +17,7 @@ import {
   type DashboardHomeView,
   type DashboardProjectView,
   FIRST_RUN_PROGRESS,
-  findLesson,
+  type FoundLesson,
   type LessonView,
   type ModuleView,
   type MyCourseRow,
@@ -26,6 +26,7 @@ import {
   toLessonView,
   toModuleViews,
   toMyCourseRows,
+  visibleLessonsOf,
 } from "@/lib/course/view";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
 import { hasStep, lessonSteps, type StepSet } from "@/lib/lesson-steps/steps";
@@ -162,14 +163,6 @@ export interface LearnerText {
   strings: string[];
 }
 
-/** The catalog lists a lesson that findLesson does not find; the two must pick the same lessons. */
-class CatalogLessonNotFoundError extends Error {
-  constructor(courseId: string, lessonId: string) {
-    super(`course ${courseId}: catalog lesson ${lessonId} is not a visible lesson`);
-    this.name = "CatalogLessonNotFoundError";
-  }
-}
-
 // The wiring below copies only which helper or component a page applies to which field. Its inventory was built with
 // `rg '\$\{'` and the copy.ts helpers over app/ and components/ (non-test files); a string a page newly
 // composes from learner text is missed here until it is added. e2e (leak.spec.ts) scans the HTML, JavaScript,
@@ -242,15 +235,13 @@ function lessonPageStrings(tree: CourseTree, lesson: LessonView, steps: StepSet)
 async function lessonTexts(
   tree: CourseTree,
   root: string,
-  lessonId: string,
+  found: FoundLesson,
 ): Promise<LearnerText[]> {
-  const found = findLesson(tree, lessonId);
-  if (found === undefined) throw new CatalogLessonNotFoundError(tree.id, lessonId);
   const lesson = toLessonView(tree, found);
   const { dir } = found.node;
   const theory = await readLessonText(nodeCourseFs, root, dir, "theory");
   const task = await readLessonText(nodeCourseFs, root, dir, "task");
-  const at = { courseId: tree.id, lessonId };
+  const at = { courseId: tree.id, lessonId: lesson.id };
   return [
     { ...at, source: "lesson view", strings: servedStrings(lesson) },
     {
@@ -336,8 +327,8 @@ export async function servedLearnerTexts(
     const at = { courseId: tree.id, lessonId: null };
     texts.push({ ...at, source: "catalog view", strings: servedStrings([view, modules]) });
     texts.push({ ...at, source: "catalog page", strings: catalogPageStrings(tree.id, modules) });
-    for (const lesson of view.modules.flatMap((module) => module.lessons)) {
-      texts.push(...(await lessonTexts(tree, root, lesson.id)));
+    for (const found of visibleLessonsOf(tree)) {
+      texts.push(...(await lessonTexts(tree, root, found)));
     }
   }
   // Which course the dashboard's cards show depends on every course and their order, so the dashboard and my courses

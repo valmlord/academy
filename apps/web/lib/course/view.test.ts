@@ -24,13 +24,11 @@ import { readEveryCourse } from "./courses";
 import { CourseRootReadError } from "./errors";
 import type { CourseTree } from "./read";
 import {
-  type CourseProgramView,
   type DashboardHomeView,
   type DashboardProjectView,
   type DashboardView,
   FIRST_RUN_PROGRESS,
   findLesson,
-  type LessonLineView,
   LessonWithoutOutcomeError,
   NO_LESSON_STATUSES,
   toCourseProgram,
@@ -69,90 +67,13 @@ const FAILED: ProgressRead = { kind: "failed" };
 const NO_MARKS: CheckMarksRead = { kind: "read", marks: new Map() };
 const NO_EXAMS: ReadonlySet<string> = new Set();
 
-const linesOf = (view: CourseProgramView): LessonLineView[] =>
-  view.modules.flatMap((module) => module.lessons);
-
 describe("toCourseProgram over the fixture course", () => {
-  it("lists only ready lessons of ready modules, with number, title and duration", async () => {
-    const view = toCourseProgram(await read(), FIRST_RUN_PROGRESS);
-
-    expect(view).toMatchObject({
+  it("names the course and describes it", async () => {
+    expect(toCourseProgram(await read(), FIRST_RUN_PROGRESS)).toMatchObject({
       id: FIXTURE_COURSE_ID,
       title: "Fixture course",
       description: "A course for tests.",
     });
-    expect(
-      view.modules.map((module) => [
-        module.id,
-        module.number,
-        module.outcomes,
-        module.lessons.map((lesson) => [lesson.number, lesson.title, lesson.estimatedMinutes]),
-      ]),
-    ).toEqual([
-      [
-        "basics",
-        "00",
-        ["Knows the basics."],
-        [
-          ["01", "First lesson", 10],
-          ["02", "Second lesson", 20],
-        ],
-      ],
-      ["later", "01", [], []],
-    ]);
-  });
-
-  it("gives each visible lesson its stored outcome, a lesson without a row not started", async () => {
-    const stored = readOf(FIXTURE_COURSE_ID, [
-      ["first-lesson", "completed"],
-      ["second-lesson", "not-passed"],
-    ]);
-
-    const lines = linesOf(toCourseProgram(await read(), stored));
-    const firstRun = linesOf(toCourseProgram(await read(), FIRST_RUN_PROGRESS));
-
-    expect(lines.map((line) => line.status)).toEqual(["passed", "not-passed"]);
-    expect(firstRun.map((line) => line.status)).toEqual(["not-started", "not-started"]);
-  });
-
-  it("takes the statuses of its own course only", async () => {
-    const otherCourse = readOf(BROKEN_COURSE_ID, [["first-lesson", "completed"]]);
-
-    const lines = linesOf(toCourseProgram(await read(), otherCourse));
-
-    expect(lines.map((line) => line.status)).toEqual(["not-started", "not-started"]);
-  });
-
-  it("marks exactly the rule-8 next lesson, the one toDashboardView names (catalog AC4, dashboard AC4)", async () => {
-    const tree = await read();
-
-    const lines = linesOf(toCourseProgram(tree, FIRST_RUN_PROGRESS));
-
-    const next = toDashboardView(tree, NO_LESSON_STATUSES).next;
-    expect(lines.filter((line) => line.isNext).map((line) => line.id)).toEqual([next?.id]);
-  });
-
-  it("lists only visible prerequisites, and hides one stored as completed (catalog AC5)", async () => {
-    const tree = await read();
-
-    const firstRun = linesOf(toCourseProgram(tree, FIRST_RUN_PROGRESS));
-    const passed = linesOf(
-      toCourseProgram(tree, readOf(FIXTURE_COURSE_ID, [["first-lesson", "completed"]])),
-    );
-
-    expect(firstRun[1]?.prerequisites).toEqual([{ id: "first-lesson", title: "First lesson" }]);
-    expect(passed[1]?.prerequisites).toEqual([]);
-  });
-
-  it("shows no status, marker, module line or note while progress cannot be read", async () => {
-    const view = toCourseProgram(await read(), FAILED);
-
-    expect(view.line).toEqual({ kind: "progress-unavailable" });
-    expect(view.modules.map((module) => module.line)).toEqual([null, null]);
-    expect(linesOf(view).map((line) => [line.status, line.isNext, line.prerequisites])).toEqual([
-      [null, false, []],
-      [null, false, []],
-    ]);
   });
 
   it("counts the course line over counted lessons only", async () => {
@@ -162,8 +83,6 @@ describe("toCourseProgram over the fixture course", () => {
     );
 
     expect(view.line).toEqual({ kind: "count", passed: 1, total: 1 });
-    expect(view.modules[0]?.line).toEqual({ kind: "count", passed: 1, total: 1, uncounted: 1 });
-    expect(view.modules[1]?.line).toBeNull();
   });
 });
 
@@ -384,121 +303,9 @@ function lessonOf(
   return { ...readyLesson(id, checks, status), title: id, prerequisites };
 }
 
-const link = (id: string): { id: string; title: string } => ({ id, title: id });
-
 const statusRead = (rows: Record<string, LessonProgressStatus>): ProgressRead => ({
   kind: "read",
   progress: new Map([["course", new Map(Object.entries(rows))]]),
-});
-
-const notesOf = (tree: CourseTree, progress: ProgressRead): Record<string, unknown> =>
-  Object.fromEntries(
-    linesOf(toCourseProgram(tree, progress)).map((line) => [line.id, line.prerequisites]),
-  );
-
-describe("the prerequisite note (catalog AC5, Q4)", () => {
-  it("P1 shows on the next lesson whose only missing prerequisite is directly above", () => {
-    const tree = courseOf([[lessonOf("a"), lessonOf("b", ["a"])]]);
-
-    const notes = notesOf(tree, statusRead({ a: "not-passed" }));
-
-    expect(notes).toEqual({ a: [], b: [link("a")] });
-  });
-
-  it("P2 shows none on a lesson that is not next when its only missing prerequisite is directly above", () => {
-    const tree = courseOf([[lessonOf("a"), lessonOf("b", ["a"])]]);
-
-    const notes = notesOf(tree, FIRST_RUN_PROGRESS);
-
-    expect(notes).toEqual({ a: [], b: [] });
-  });
-
-  it("P3 shows every missing prerequisite when one of them is not directly above", () => {
-    const tree = courseOf([[lessonOf("a"), lessonOf("b"), lessonOf("c", ["a", "b"])]]);
-
-    const notes = notesOf(tree, FIRST_RUN_PROGRESS);
-
-    expect(notes.c).toEqual([link("a"), link("b")]);
-  });
-
-  it("P4 counts the last lesson of the module before as directly above the first lesson of a module", () => {
-    const tree = courseOf([[lessonOf("a")], [lessonOf("b", ["a"])]]);
-
-    const notes = notesOf(tree, FIRST_RUN_PROGRESS);
-
-    expect(notes.b).toEqual([]);
-  });
-
-  it("P5 skips a lesson that is not visible when it finds the lesson directly above", () => {
-    const tree = courseOf([
-      [lessonOf("a"), lessonOf("x", [], [commandCheck("a")], "draft"), lessonOf("b", ["a"])],
-    ]);
-
-    const notes = notesOf(tree, FIRST_RUN_PROGRESS);
-
-    expect(notes).toEqual({ a: [], b: [] });
-  });
-
-  it("P6 shows no note anywhere while progress cannot be read", () => {
-    const tree = courseOf([[lessonOf("a"), lessonOf("b"), lessonOf("c", ["a"])]]);
-
-    const notes = notesOf(tree, FAILED);
-
-    expect(notes).toEqual({ a: [], b: [], c: [] });
-  });
-});
-
-describe("the module line (#351 items 1-4)", () => {
-  const uncounted = (id: string): Lesson => lessonOf(id, [], [hiddenTaskCheck("t", 2)]);
-
-  it.each<[string, Lesson[], Record<string, LessonProgressStatus>, unknown]>([
-    [
-      "no uncounted lesson: the count alone",
-      [lessonOf("a"), lessonOf("b")],
-      { a: "completed" },
-      { kind: "count", passed: 1, total: 2, uncounted: 0 },
-    ],
-    [
-      "one uncounted lesson: the count and a caption for one",
-      [uncounted("u"), lessonOf("a")],
-      {},
-      { kind: "count", passed: 0, total: 1, uncounted: 1 },
-    ],
-    [
-      "two uncounted lessons: the count and a caption for two",
-      [uncounted("u"), uncounted("v"), lessonOf("a")],
-      {},
-      { kind: "count", passed: 0, total: 1, uncounted: 2 },
-    ],
-    [
-      "no counted lesson: the caption alone",
-      [uncounted("u")],
-      {},
-      { kind: "uncounted", uncounted: 1 },
-    ],
-    [
-      "a stored completion of an uncounted lesson counts nowhere",
-      [uncounted("u"), lessonOf("a")],
-      { u: "completed" },
-      { kind: "count", passed: 0, total: 1, uncounted: 1 },
-    ],
-  ])("%s", (_name, lessons, rows, expected) => {
-    const view = toCourseProgram(courseOf([lessons]), statusRead(rows));
-
-    expect(view.modules[0]?.line).toEqual(expected);
-  });
-
-  it("has no line for a module with no visible lesson", () => {
-    const view = toCourseProgram(
-      courseOf([[lessonOf("x", [], [commandCheck("a")], "draft")], [lessonOf("a")]]),
-      FIRST_RUN_PROGRESS,
-    );
-
-    expect(view.modules.map((module) => module.line)).toEqual([
-      null,
-      { kind: "count", passed: 0, total: 1, uncounted: 0 },
-    ]);
-  });
 });
 
 describe("the course line (Module and course lines)", () => {

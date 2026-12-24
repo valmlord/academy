@@ -1,7 +1,7 @@
 import type { Lesson } from "@academy/lesson-schema/schema";
 import { type StepDots, stepDots } from "../lesson-steps/step-dots";
 import type { CheckMarksRead } from "../progress/check-marks";
-import { countedCheckCount, type LessonOutcome, storedOutcome } from "../progress/rules";
+import { countedCheckCount, storedOutcome } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import type { CourseList, ListedCourseRead } from "./courses";
@@ -42,36 +42,12 @@ export type ModuleLineView =
   | { kind: "count"; passed: number; total: number; uncounted: number }
   | { kind: "uncounted"; uncounted: number };
 
-export interface LessonLineView {
-  id: string;
-  number: string;
-  title: string;
-  estimatedMinutes: number;
-  /** The stored outcome (ADR-0007 rule 8); null while progress cannot be read. */
-  status: LessonOutcome | null;
-  /** The rule-8 next lesson of the course; false while progress cannot be read. */
-  isNext: boolean;
-  /** The prerequisite note's links (catalog AC5); empty when no note shows. */
-  prerequisites: LessonLink[];
-}
-
-export interface CourseModuleView {
-  id: string;
-  number: string;
-  title: string;
-  outcomes: string[];
-  /** Null while progress cannot be read and for a module with no visible lesson. */
-  line: ModuleLineView | null;
-  lessons: LessonLineView[];
-}
-
-/** One course for the course page. */
+/** The course page's header. */
 export interface CourseProgramView {
   id: string;
   title: string;
   description: string;
   line: CourseLineView;
-  modules: CourseModuleView[];
 }
 
 /** A lesson of the module dialog; its dots are null for a step the lesson does not have. */
@@ -344,42 +320,6 @@ function toCourseLine(
   return { kind: "count", passed: view.passedLessons, total: view.totalLessons };
 }
 
-// #351 items 1 and 4: the count is over counted lessons only, as the course line's (a stored completion of an
-// uncounted lesson counts nowhere), and the caption names the visible lessons with no counted check.
-function toModuleLine(
-  module: ModuleNode,
-  statuses: LessonStatuses,
-  shippedKinds: ReadonlySet<CheckKind>,
-): ModuleLineView | null {
-  const visible = visibleLessons(module);
-  if (visible.length === 0) return null;
-  const counted = visible.filter((node) => isCounted(node, shippedKinds));
-  const uncounted = visible.length - counted.length;
-  if (counted.length === 0) return { kind: "uncounted", uncounted };
-  const passed = counted.filter((node) => statuses.get(node.lesson.id) === "completed").length;
-  return { kind: "count", passed, total: counted.length, uncounted };
-}
-
-/**
- * Catalog AC5 (F6.1 "From #525", Q4): the note lists every visible prerequisite not passed, and shows when the lesson
- * is the next one, or when a missing prerequisite is not the lesson directly above. "Above" is the previous visible
- * lesson in course order across module boundaries, so the first lesson of a module after the last one of the module
- * before it needs no note for it.
- */
-function noteLinks(
-  lesson: Lesson,
-  isNext: boolean,
-  aboveId: string | undefined,
-  titles: Map<string, string>,
-  statuses: LessonStatuses,
-): LessonLink[] {
-  const missing = prerequisiteLinks(lesson, titles).filter(
-    (link) => storedOutcome(statuses.get(link.id) ?? null) !== "passed",
-  );
-  if (missing.length === 0) return [];
-  return isNext || missing.some((link) => link.id !== aboveId) ? missing : [];
-}
-
 /** The course's project: the first module where more than half of the visible lessons are of type `project` (A764-11). */
 export function projectModuleOf(tree: CourseTree): ModuleNode | undefined {
   return tree.modules.find((module) => {
@@ -448,43 +388,11 @@ export function toCourseProgram(
   progress: ProgressRead,
   shippedKinds: ReadonlySet<CheckKind> = SHIPPED_CHECK_KINDS,
 ): CourseProgramView {
-  const statuses = statusesOf(tree, progress);
-  const titles = visibleLessonTitles(tree);
-  const nextId =
-    statuses === null ? undefined : toDashboardView(tree, statuses, shippedKinds).next?.id;
-  let aboveId: string | undefined;
-  const modules = tree.modules.map((module): CourseModuleView => {
-    const lessons = visibleLessons(module).map((node): LessonLineView => {
-      const { lesson } = node;
-      const isNext = lesson.id === nextId;
-      const line: LessonLineView = {
-        id: lesson.id,
-        number: node.number,
-        title: lesson.title,
-        estimatedMinutes: lesson.estimatedMinutes,
-        status: statuses === null ? null : storedOutcome(statuses.get(lesson.id) ?? null),
-        isNext,
-        prerequisites:
-          statuses === null ? [] : noteLinks(lesson, isNext, aboveId, titles, statuses),
-      };
-      aboveId = lesson.id;
-      return line;
-    });
-    return {
-      id: module.module.id,
-      number: module.number,
-      title: module.module.title,
-      outcomes: [...module.module.outcomes],
-      line: statuses === null ? null : toModuleLine(module, statuses, shippedKinds),
-      lessons,
-    };
-  });
   return {
     id: tree.id,
     title: tree.title,
     description: tree.description,
-    line: toCourseLine(tree, statuses, shippedKinds),
-    modules,
+    line: toCourseLine(tree, statusesOf(tree, progress), shippedKinds),
   };
 }
 
