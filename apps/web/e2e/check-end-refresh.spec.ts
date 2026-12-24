@@ -27,12 +27,13 @@ import { passQuiz } from "./quiz-pass";
 import { pathOf, terminalLessons, trackAttaches, waitForAttach } from "./terminal-page";
 
 // E-nv3-check-end (#735, NV3): a check run's end renders the practice page again from the server, so the rail's
-// module dialog and every later Back to a page visited before the run read the server instead of the copy Next kept. A real pass needs
-// python3 in the workspace, which only CI's image has, while the refresh fires the same way for summaries 5, 6 and 7
-// (unit SR1, CB51). So the test runs a failing check (summary 7) and makes the change the pages show out of band first:
-// it passes the quiz of another lesson L by a direct write, which refreshes no router. Only the run's end can then make
-// the open page show L's quiz passed. The dialog moves focus, so it is opened only after the bar's checks. It creates a user and starts a workspace, so it runs only on a disposable stack, as
-// a fresh user that shares no terminal session or run count with check-run.spec.ts.
+// module dialog and every later Back to a page visited before the run read the server instead of the copy Next kept.
+// A real pass needs python3 in the workspace, which only CI's image has, while the refresh fires the same way for
+// summaries 5, 6 and 7 (unit SR1, CB51). So the test runs a failing check (summary 7) and makes the change the pages
+// show out of band first: it passes the quiz of another lesson L by a direct write, which refreshes no router. Only
+// the run's end can then make the open page show L's quiz passed. The dialog moves focus, so it is opened only after
+// the bar's checks. It creates a user and starts a workspace, so it runs only on a disposable stack, as a fresh user
+// that shares no terminal session or run count with check-run.spec.ts.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 // A workspace start (the 120 s PUT timeout) plus one run.

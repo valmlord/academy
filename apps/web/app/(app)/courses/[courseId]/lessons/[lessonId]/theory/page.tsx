@@ -24,7 +24,8 @@ import { requireSession } from "@/lib/session";
 type TheoryPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]/theory">;
 
 // The theory step (design/pages/lesson-theory): the step header, the text with its sources, and the rail's controls,
-// beside them from 80rem, below it in the header, with the next-step link again at the end of the text. When theory.md cannot be read, the header and the rail stay and the text's place shows its error with its retry button.
+// beside them from 80rem, below it in the header, with the next-step link again at the end of the text. When theory.md
+// cannot be read, the header and the rail stay and the text's place shows its error with its retry button.
 export default async function TheoryPage({ params }: TheoryPageProps): Promise<ReactElement> {
   const { courseId, lessonId } = await params;
   const session = await requireSession(lessonStepPath(courseId, lessonId, "theory"));

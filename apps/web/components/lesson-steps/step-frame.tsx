@@ -84,8 +84,8 @@ export function StepFrame({
   );
 }
 
-// Sticky under the header and beside the column, never over it (WCAG 2.4.11); a rail taller than the window scrolls by
-// itself, its `space-1` padding keeping the focus ring of its rows inside the scrollport.
+// Sticky at the top of the window and beside the column, never over it (WCAG 2.4.11); a rail taller than the window
+// scrolls by itself, its `space-1` padding keeping the focus ring of its rows inside the scrollport.
 function StepRail({ children }: { children: ReactNode }): ReactElement {
   return (
     <nav

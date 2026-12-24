@@ -154,7 +154,7 @@ export function useQuizSession(quiz: ExamQuiz): QuizSession {
         if (answer.kind === "answered" || answer.kind === "refused") {
           showView(answer.view, answer.kind === "refused");
           requestFocus("result");
-          // The rail's lesson status and module line are server-rendered (A525-10), and this answer
+          // The rail's "Завершено", check icon and module dialog are server-rendered, and this answer
           // holds a quiz state newer than the page's render. The refresh is a transition asked after
           // the result's updates, so the result block commits first and never waits for a page
           // render (#608).
