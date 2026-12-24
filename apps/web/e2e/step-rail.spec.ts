@@ -54,13 +54,28 @@ function repeatedIds(page: Page): Promise<string[]> {
   });
 }
 
-/** The widths at which the document scrolls sideways, with how far. */
+/**
+ * The widths at which the document, or the box the drawn rail controls scroll in, scrolls sideways, with how far. On the
+ * practice step that box is the lesson pane, which keeps an overflow from the document.
+ */
 async function sidewaysScrolls(page: Page): Promise<string[]> {
   const found: string[] = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: HEIGHT });
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    if (scrollWidth > width) found.push(`${scrollWidth} at ${width}`);
+    const overflows = await page.evaluate(() => {
+      const row = Array.from(document.querySelectorAll('[data-rail-trigger="module"]')).find(
+        (candidate) => candidate.getClientRects().length > 0,
+      );
+      if (row === undefined) throw new Error("no rail row is drawn");
+      const boxes: Element[] = [document.documentElement];
+      for (let box = row.parentElement; box !== null; box = box.parentElement) {
+        if (["auto", "scroll"].includes(getComputedStyle(box).overflowX)) boxes.push(box);
+      }
+      return boxes
+        .filter((box) => box.scrollWidth > box.clientWidth)
+        .map((box) => `${box.tagName.toLowerCase()} ${box.scrollWidth} > ${box.clientWidth}`);
+    });
+    found.push(...overflows.map((overflow) => `${overflow} at ${width}`));
   }
   return found;
 }
