@@ -29,6 +29,7 @@ import {
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, MIN_FRAGMENTS, sha256 } from "./leak-fragments";
 import { passQuiz } from "./quiz-pass";
+import { firstLineOf, RequestFailedError } from "./request-error";
 
 // The address of this test's own bucket, for the API requests of the tests that create a user.
 let bucketAddress = "";
@@ -75,7 +76,16 @@ test.afterEach(() => {
 const TEST_TIMEOUT_MS = 60_000;
 const TEXT_TYPE = /text\/html|javascript|json|text\/plain|text\/x-component/;
 
-type BodyRead = { isRead: true; text: string } | { isRead: false; reason: string };
+type BodyRead =
+  | { isRead: true; text: string }
+  | {
+      isRead: false;
+      /**
+       * Line 1 of the error only: the full text of a `route.fetch` error holds the call log with
+       * the session cookie.
+       */
+      reason: string;
+    };
 
 interface PendingBody {
   url: string;
@@ -104,6 +114,23 @@ class ChunkFetchError extends Error {
 
 function chunkPathname(chunkName: string): string {
   return `/_next/static/chunks/${chunkName}`;
+}
+
+async function fetchChunk(
+  page: Page,
+  url: string,
+): Promise<{ isOk: boolean; status: number; text: string }> {
+  try {
+    // One retry for the same keep-alive reset as in onRoute; a chunk GET has no side effect.
+    const response = await page.request.get(url, { maxRetries: 1 });
+    const text = await response.text();
+    return { isOk: response.ok(), status: response.status(), text };
+  } catch (error: unknown) {
+    throw new RequestFailedError(
+      { method: "GET", url, failure: "threw (a chunk the practice HTML names)" },
+      error,
+    );
+  }
 }
 
 class BodyCapture {
@@ -161,7 +188,7 @@ class BodyCapture {
       // Any throw of the fetch, the body read or the fulfill lands here, such as the page going away mid-request, a
       // server action that failed, or a GET whose retry failed too. settle() reports the unread body by its rules;
       // the abort ends the browser request, so that networkidle can come.
-      settle({ isRead: false, reason: String(error) });
+      settle({ isRead: false, reason: firstLineOf(error) });
       try {
         await route.abort();
       } catch (abortError: unknown) {
@@ -185,7 +212,7 @@ class BodyCapture {
       capturedAt: Date.now(),
       body: response.text().then(
         (text): BodyRead => ({ isRead: true, text }),
-        (error: unknown): BodyRead => ({ isRead: false, reason: String(error) }),
+        (error: unknown): BodyRead => ({ isRead: false, reason: firstLineOf(error) }),
       ),
     });
   }
@@ -207,7 +234,7 @@ class BodyCapture {
       } else if (entry.isPrefetch && entry.capturedAt >= previousIdleAt) {
         console.log(`ignored late prefetch ${entry.url}`);
       } else {
-        throw new Error(`could not read the body of ${entry.url}: ${read.reason.split("\n")[0]}`);
+        throw new Error(`could not read the body of ${entry.url}: ${read.reason}`);
       }
     }
   }
@@ -226,10 +253,8 @@ class BodyCapture {
       const pathname = chunkPathname(chunkName);
       if (this.hasPathname(pathname)) continue;
       const url = `${this.origin}${pathname}`;
-      // One retry for the same keep-alive reset as in onRoute; a chunk GET has no side effect.
-      const response = await page.request.get(url, { maxRetries: 1 });
-      if (!response.ok()) throw new ChunkFetchError(url, response.status());
-      const text = await response.text();
+      const { isOk, status, text } = await fetchChunk(page, url);
+      if (!isOk) throw new ChunkFetchError(url, status);
       this.bodies.set(sha256(text), { url, body: text });
       fetched += 1;
     }
