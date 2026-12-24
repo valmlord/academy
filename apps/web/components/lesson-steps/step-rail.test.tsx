@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import {
+  idleWarningMessage,
   lessonPassedMark,
   moduleNavigationLabel,
   stepLinkLabels,
@@ -10,6 +11,7 @@ import {
   theoryRowNote,
 } from "@/lib/copy";
 import type { ModuleView } from "@/lib/course/view";
+import { IDLE_WARNING_EVENT } from "@/lib/environment/idle";
 import { RailControls, StepRailProvider, TheoryRow } from "./step-rail";
 
 const MODULE: ModuleView = {
@@ -105,11 +107,11 @@ describe("the rail's module row", () => {
 
 describe("the rail's theory row", () => {
   const THEORY_PATH = "/courses/c/lessons/b/theory";
+  const THEORY = { lessonTitle: "Second", pageHref: THEORY_PATH, text: <p>The text.</p> };
 
   it("opens the text on the dialog's title, with a link to the theory step, and takes focus back", async () => {
-    const theory = { lessonTitle: "Second", pageHref: THEORY_PATH, text: <p>The text.</p> };
     render(
-      <StepRailProvider courseId="c" module={MODULE} theory={theory}>
+      <StepRailProvider courseId="c" module={MODULE} theory={THEORY}>
         <TheoryRow />
       </StepRailProvider>,
     );
@@ -127,5 +129,22 @@ describe("the rail's theory row", () => {
     );
     await closeByEscape();
     expect(row).toHaveFocus();
+  });
+
+  it("shows an idle warning that came before the dialog was opened", () => {
+    render(
+      <StepRailProvider courseId="c" module={MODULE} theory={THEORY}>
+        <TheoryRow />
+      </StepRailProvider>,
+    );
+    act(() => {
+      window.dispatchEvent(new CustomEvent(IDLE_WARNING_EVENT, { detail: { minutes: 7 } }));
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: `${stepLinkLabels.theory} ${theoryRowNote}` }),
+    );
+
+    expect(screen.getByText(idleWarningMessage(7))).toBeInTheDocument();
   });
 });
