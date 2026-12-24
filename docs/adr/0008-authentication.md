@@ -371,7 +371,7 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     loopback value; the compose stacks publish on `127.0.0.1` only. ADR-0002 items 14 and 15 and ADR-0014 residuals 1,
     6, 7 and 14 stay as accepted for one learner: admitting a second learner on a deploy needs their review and its
     own decision.
-- Amended by #782 (Proposed), 2026-12-24.
+- Amended by #782 (Accepted, Stepan 2026-12-24).
   - Item 12, as amended by #223 and #78: the list of what the FK cascade removes gains the open quiz attempts (ADR-0007
     item 6 as amended by #782). No change of the deletion flow.
   - The #708 bullet "The e2e request helpers of check-run-page.ts and practice-locked.spec.ts" reads "The e2e request

@@ -3,7 +3,7 @@
 - Status: Accepted (2026-12-22)
 - Date: 2026-12-05
 - Issue: #224
-- Amended: 2026-12-24, #782 (Context's rates and items 1, 2, 3, 5, 6, 7, 9 and 10: no gate; ordinary quizzes checked per question, no limit)
+- Amended: 2026-12-24, #782 (Context's rates and items 1, 2, 3, 5, 6, 7, 9 and 10: no gate; ordinary quizzes checked per question, no limit), accepted 2026-12-24
 
 ## Context
 A lesson is to run in steps: theory first, then a quiz that must be finished to open the practice step with the
@@ -177,10 +177,10 @@ first row within 3 sends with probability 19.93%.
 
 ## Amended by #782, 2026-12-24
 
-Status by part. Accepted by Stepan on 2026-12-24: each answer is checked right after its question ("Да, сразу"); "Далее"
+Accepted by Stepan on 2026-12-24. Two product decisions: each answer is checked right after its question ("Да, сразу"); "Далее"
 is always open and attempts are unlimited (asked "Менять правила квиза: Далее всегда открыта, попытки без ограничений?",
-he answered "Да, как там"). Proposed until he accepts them in the #782 PR: every other sentence below. The text above
-stays; where the two differ, the text here wins.
+he answered "Да, как там"). The rest of this amendment was accepted the same day (asked "Принять поправки к ADR-0015, 0001, 0007, 0008, 0009 и 0012 для нового квиза?",
+he answered "Принимаю"). The text above stays; where the two differ, the text here wins.
 
 An "ordinary" quiz has at most 12 questions, an "exam" more (`apps/web/lib/quiz/mode.ts`). The server applies the mode.
 
@@ -214,7 +214,7 @@ An "ordinary" quiz has at most 12 questions, an "exam" more (`apps/web/lib/quiz/
   practice nothing else does.
 - Alternatives: "Unlimited sends, wrong questions marked after each, explanations after the pass" is now the decision
   for ordinary quizzes, with explanations after a right answer added. It was rejected because "the quiz then measures
-  nothing". That price remains; item 10 above states it for Stepan's decision.
+  nothing". That price remains; item 10 above states it.
 - Consequences: the bullets on reaching Practice ("No learner is locked out for good", "A learner can reach Practice by
   failing", "A quiz added to a lesson ... can lock Practice again") no longer apply. Renaming the quiz check of a `ready`
   lesson still loses its pass, so content still must not do it. A quiz that grows from at most 12 questions to more

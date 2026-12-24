@@ -1261,8 +1261,7 @@ Item 5: "lesson started" also comes from the first edit in the editor. The exact
 
 ### Amended by #782, 2026-12-24
 
-"An ordinary quiz never closes" is part of what Stepan accepted on 2026-12-24 ("Да, как там", ADR-0015 as amended by
-#782). Everything else here is Proposed until he accepts it in the #782 PR. "Ordinary" is a quiz of at most 12 questions.
+Accepted by Stepan, 2026-12-24 (ADR-0015 as amended by #782). "Ordinary" is a quiz of at most 12 questions.
 
 - Rules 2 and 3: "before the check's first pass an uncounted result, platform errors included, shows the learner no score,
   count or message derived from that material" does not cover the verdict of one question of an ordinary quiz. That

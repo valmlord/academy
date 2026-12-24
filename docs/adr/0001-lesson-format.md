@@ -11,7 +11,8 @@
   with the same values; no format change); 2026-12-17, #36 (Decision 6: quiz file shape); 2026-12-22,
   #354 (Decision 6: the quiz key format in ready lessons; Decision 8: the bug-hunt cap holds at every
   status, wording only); 2026-12-24, #782 (Decision 8: for quizzes of at most 12 questions the limit
-  has no effect and the verdict of one question shows before the first pass; no format change).
+  has no effect and the verdict of one question shows before the first pass; accepted 2026-12-24;
+  no format change).
   Status stays Proposed until Stepan accepts.
 
 ## Context
@@ -96,7 +97,7 @@ agreement must be checked by a machine, not by text.
    2026-12-22), with the same values as before. A `quiz` check's limit is at most 3 at every status.
    In a `ready` lesson every `quiz` check declares `limit`. A change of them is a change of ADR-0015,
    not of this item.
-   Amended 2026-12-24, #782 (Proposed): for a quiz of at most 12 questions `limit` is still required and checked but has
+   Amended 2026-12-24, #782 (Accepted 2026-12-24): for a quiz of at most 12 questions `limit` is still required and checked but has
    no effect: such a quiz never closes (ADR-0015 as amended by #782). There "`limit`: the check accepts at most this many
    counted failed results" and "The values repeat what the learner reads in task.md" do not apply. In such a quiz the
    learner also sees before the check's first pass whether the answer to one question is right, and after a right answer its
