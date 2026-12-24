@@ -84,9 +84,11 @@
         </div>
       </form>
 
+      <!-- From #712 "Зарегистрироваться" shows only while sign-up is on (auth.md F1.1): every state but
+           sign-up-off lists it; with sign-up off "Забыли пароль?" stays alone at the row's start. -->
       <p class="signin-links">
         <a href="../reset-password/prototype.html">Забыли пароль?</a>
-        <a href="../sign-up/prototype.html">Зарегистрироваться</a>
+        <a href="../sign-up/prototype.html" data-state="default with-next empty-fields empty-password submitting wrong-credentials server-unreachable too-many-attempts no-user signed-out notice not-confirmed">Зарегистрироваться</a>
       </p>
     </section>
   </main>
@@ -108,6 +110,7 @@
     <span hidden data-state="signed-out" data-state-label="signed out (F3.3)"></span>
     <span hidden data-state="notice" data-state-label="arrival notice (F24.2, F25.6, F29.4)"></span>
     <span hidden data-state="not-confirmed" data-state-label="email not confirmed (F24)"></span>
+    <span hidden data-state="sign-up-off" data-state-label="sign-up off (from #712)"></span>
   </div>
 </div>
 
@@ -183,7 +186,8 @@
       submitLabel.textContent = isBusy ? "Входим..." : "Войти";
       // next lives as long as the page: an empty-field error and "Повторить" keep it (F2.2, F2.3).
       if (state === "with-next" && !nextPath) nextPath = SAMPLE_NEXT;
-      if ((state === "default" || state === "signed-out") && !queryNext) nextPath = null;
+      // sign-up-off is the default state on a deploy with sign-up off (#712), so it keeps no sample next either.
+      if ((state === "default" || state === "signed-out" || state === "sign-up-off") && !queryNext) nextPath = null;
       nextInput.disabled = !nextPath;
       if (nextPath) nextInput.value = nextPath;
       nextUrl.hidden = !nextPath;

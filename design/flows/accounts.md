@@ -9,7 +9,8 @@ Common to every form here, stated once:
 - Busy label and no double submit: R1. Focus carries every error and result, as on sign-in: R2. The
   account page has the top bar; the other three pages do not: R3.
 - Server unreachable: F1's message and "Повторить". Too many attempts: "Слишком много попыток.
-  Подождите и попробуйте снова.", no duration (F1, same reason).
+  Подождите и попробуйте снова.", no duration (F1, same reason). A sign-up answered "sign-up off"
+  (`ia.md` vocabulary) also shows F1's message: the residual in F23 error states.
 - Passwords: 8 to 128 characters (`apps/web/lib/auth/options.ts`): "Пароль короче 8 символов",
   "Пароль длиннее 128 символов"; new-password fields carry `autocomplete="new-password"`.
 - Every mail link lives 1 hour, and the copy says so.
@@ -21,7 +22,10 @@ Common to every form here, stated once:
 
 **Goal:** get my own account. Source: #223 goal "a second learner can sign up".
 
-**Entry:** "Зарегистрироваться" on sign-in, or `/sign-up` opened directly.
+**Entry:** "Зарегистрироваться" on sign-in, or `/sign-up` opened directly; both only while sign-up is on.
+With sign-up off (`ia.md` vocabulary) from #712 sign-in shows no "Зарегистрироваться" (F1.1), and since
+#574 `/sign-up` redirects to `/sign-in` before it renders, with no notice (ADR-0008 item 8 as amended by
+#574). So on such a deploy F23 is reached only from a sign-up page loaded while sign-up was still on.
 
 **Steps (4):**
 
@@ -40,6 +44,20 @@ the browser rejects: "Введите почту в виде name@example.com"; t
 A taken email is not an error: it ends on F23.4 too, because Better Auth answers it the same way and
 naming it would tell anyone which emails exist. "Отправить письмо снова" answers "Письмо отправлено
 снова" in the same message place, for any address, for the same reason.
+
+Residual, recorded in #712, at F23.3: a sign-up page loaded under a release with sign-up on and submitted
+after sign-up went off (the first deploy of a release with #574, or the end of a rollback window: ADR-0008
+residuals as amended by #574, ADR-0014 residual 16). Better Auth answers 400
+`EMAIL_PASSWORD_SIGN_UP_DISABLED` (ADR-0008 item 1 as amended by #574). The page names no message for that
+answer, so it shows F1's server message with "Повторить": its "docker compose up" hint is false, because the
+server did answer, and every "Повторить" gets the same answer until
+too many attempts. No design here fixes it, because the page runs the code it loaded: the form maps each
+answer to a message in its own code, so a message a later release adds never reaches a page loaded before
+it. The deploy of ADR-0014 requires `ACADEMY_PUBLIC_ORIGIN` (item 6 as amended by #574), so there every
+release that could carry such a message also has sign-up off, and no page that can still submit has it. It
+is rare: only that first deploy or a rollback window, and the one who meets it is the owner (Roles), who has
+the account the seed creates, so "Ко входу" below the form is his next step; a reload also leaves the page, because
+`/sign-up` then redirects to sign-in (Entry). The false hint is #759, not this flow.
 
 **Exit:** F23.4, "Ко входу".
 
@@ -186,7 +204,8 @@ empty "Введите пароль"; too many attempts. "Отмена" or Esc cl
 
 Two roles, no admin UI. The owner is the user the seed creates: the one who runs the platform, holds
 `.env` and the agent key, and is the recovery path when mail does not work. A learner is anyone who
-signed up. In the app both see the same pages and the same account page; the owner's extra powers live
+signed up; with sign-up off (#574) the seed is the only way an account is created, so the owner is meant to
+be the one account there. In the app both see the same pages and the same account page; the owner's extra powers live
 outside the app, so the role needs no screen. The seed creates the owner with the email already confirmed,
 and existing users are marked confirmed when verification is switched on (seed.ts sets `emailVerified: false`
 today), otherwise the owner is locked out without mail.
