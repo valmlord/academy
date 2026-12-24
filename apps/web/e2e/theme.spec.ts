@@ -166,16 +166,18 @@ test("T4 with JavaScript off a stored dark choice is not applied: the page is li
   }
 });
 
-test("T6 at 375 the toggle keeps the name Тёмное оформление while its words are visually hidden", async ({
+test("T6 at 375 and 1280 the toggle is a 32px icon button named Тёмное оформление with no visible words", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
-  await openHydrated(page, "/");
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await openHydrated(page, "/");
 
-  const toggle = themeToggle(page);
-  await expect(toggle).toBeVisible();
-  const words = toggle.getByText(darkSchemeLabel, { exact: true });
-  const box = await words.boundingBox();
-  expect(box?.width ?? 0, "width of the words").toBeLessThanOrEqual(1);
-  expect(box?.height ?? 0, "height of the words").toBeLessThanOrEqual(1);
+    const toggle = themeToggle(page);
+    await expect(toggle, `at ${width}`).toBeVisible();
+    await expect(toggle, `at ${width}`).toHaveText("");
+    const box = await toggle.boundingBox();
+    expect(box?.width, `width at ${width}`).toBe(32);
+    expect(box?.height, `height at ${width}`).toBe(32);
+  }
 });

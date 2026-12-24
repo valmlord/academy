@@ -1,10 +1,16 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { brandName, homeTitle, nextLessonHeading, startLessonLabel } from "../lib/copy";
+import {
+  brandName,
+  homeTitle,
+  learningTitle,
+  nextLessonHeading,
+  startLessonLabel,
+} from "../lib/copy";
 import { catalogPath, lessonPath, lessonStepPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { repoCourse, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { menuButton, menuDialog, sidebarLink } from "./frame";
+import { coursesMenuButton, coursesMenuItem, sidebarLink } from "./frame";
 import { handoverViolations, swapSummary } from "./handover-checks";
 import {
   HandoverRecordSchema,
@@ -22,7 +28,7 @@ import {
 // #334 AC68 (the dashboard acceptance notes of #334): every press of a home link on a page other than / is a handover
 // that LD1-LD5 bind, checked on every frame with the dashboard read held 3 s. The home links are the header's brand
 // link on every page, and the homeTitle link: in the sidebar on the catalog and the not-found page (frame pages, the
-// sidebar shows at 1280), in the menu Sheet on the lesson page, which has no sidebar. The lesson page is the next
+// sidebar shows at 1280). The lesson page has no sidebar, so its homeTitle cases press the header's learningTitle link. The lesson page is the next
 // lesson's theory step: the user has not started it, so its bare URL redirects there, on a document load and on the
 // Card's client navigation alike. Each repetition is a test of its own in a fresh context, so the router cache and
 // the announcer start clean. The links to / send no page prefetch (ia.md FU30 "Decided by #495", #646), so AC68's
@@ -82,32 +88,26 @@ async function arrive(page: Page, previous: PreviousPage, arrival: Arrival): Pro
   await page.goto("/");
   const card = page.getByRole("region", { name: nextLessonHeading });
   await expect(card).toBeVisible();
-  // The sidebar names the course by its course.yaml title, as repoCourse reads it.
-  const link =
-    previous === "lesson page"
-      ? card.getByRole("link", { name: startLessonLabel })
-      : sidebarLink(page, course.title);
-  await waitForHydration(link, "the link on / hydrated before the arrival");
-  await link.click();
+  if (previous === "lesson page") {
+    const start = card.getByRole("link", { name: startLessonLabel });
+    await waitForHydration(start, "the Card link hydrated before the arrival");
+    await start.click();
+  } else {
+    await waitForHydration(coursesMenuButton(page), "the courses menu hydrated before the arrival");
+    await coursesMenuButton(page).click();
+    // The menu names the course by its course.yaml title, as repoCourse reads it.
+    await coursesMenuItem(page, course.title).click();
+  }
   await page.waitForURL(previous === "lesson page" ? theory : catalogPath(course.id));
   const h1 = previous === "lesson page" ? next.title : course.title;
   await expect(page.getByRole("heading", { level: 1, name: h1 })).toBeVisible();
 }
 
-/**
- * The link to press. The homeTitle link on the lesson page is in the menu Sheet: the menu button is pressed once hydrated (a
- * row that arrived by a document load would otherwise press a button with no handler yet, and no dialog opens), and
- * Radix has put focus on that link already. The Sheet's open frames are in the sampler's record before the
- * activation; LD1-LD5 bind from the activation on.
- */
-async function homeLink(page: Page, name: string, previous: PreviousPage): Promise<Locator> {
-  if (name === brandName) return page.getByRole("banner").getByRole("link", { name, exact: true });
-  if (previous !== "lesson page") return sidebarLink(page, name);
-  await waitForHydration(menuButton(page), "hydrated before the menu button");
-  await menuButton(page).click();
-  const dialog = menuDialog(page);
-  await expect(dialog).toBeVisible();
-  return dialog.getByRole("link", { name, exact: true });
+/** The link to press: `name`, or on the lesson page, which has no homeTitle link at 1280, the header's learningTitle. */
+function homeLink(page: Page, name: string, previous: PreviousPage): Locator {
+  if (name !== brandName && previous !== "lesson page") return sidebarLink(page, name);
+  const headerName = name === brandName ? brandName : learningTitle;
+  return page.getByRole("banner").getByRole("link", { name: headerName, exact: true });
 }
 
 for (const name of LINKS) {
@@ -132,7 +132,7 @@ for (const name of LINKS) {
             trackLoadFailures(page);
 
             await arrive(page, previous, arrival);
-            const link = await homeLink(page, name, previous);
+            const link = homeLink(page, name, previous);
             await waitForHydration(link, "the home link hydrated before the press");
             const onArrival = await page.evaluate(() => ({
               title: document.title,

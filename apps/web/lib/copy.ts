@@ -14,10 +14,14 @@ export const homeTitle = "Главная";
 // design/flows/ia.md, table "Action labels", R4: the skip link.
 export const skipLinkLabel = "К содержимому";
 
-// design/flows/ia.md, copy register "frame (F30)": the header button, the sidebar and Sheet name, the theme
-// toggle, the sidebar item of the my-courses page (also its <title> and h1, F31) and the Sheet's close button
+// design/flows/ia.md, copy register "frame (F30)": the header button and Sheet name, the theme toggle, the
+// my-courses links (also that page's <title> and h1, F31) and the close button of the Sheet
 // (design/system/README.md inventory row Sheet).
 export const menuLabel = "Меню";
+// design/flows/reference-structure.md A764-16: the header's link to the dashboard, which also names the sidebar, and
+// the header's courses menu, which also labels the courses in the Sheet.
+export const learningTitle = "Моё обучение";
+export const allCoursesLabel = "Все курсы";
 export const darkSchemeLabel = "Тёмное оформление";
 export const myCoursesTitle = "Мои курсы";
 export const closeLabel = "Закрыть";
@@ -667,3 +671,15 @@ export function railLessonStatusText(statusLabel: string): string {
 export const quizPassedMark = ", пройден";
 export const quizNotPassedMark = ", не пройден";
 export const practicePassedMark = ", пройдена";
+export const practiceNotPassedMark = ", не пройдена";
+
+// design/pages/dashboard/acceptance.md, Copy rows "program", "dialog" and "step dots": hidden text beside a dot, the
+// arrow, the project icon and the check icon of a passed module, and the lesson table's caption and columns.
+export const moduleNotStartedMark = ", не начат";
+export const moduleInProgressMark = ", в процессе";
+export const modulePassedMark = ", пройден";
+export const projectPrefix = "Проект ";
+export const nextLessonMark = `. ${nextLessonHeading}`;
+export const lessonsCaption = "Уроки";
+export const lessonNumberColumn = "#";
+export const lessonTitleColumn = "Название";

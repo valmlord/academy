@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type CDPSession, expect, type Locator, type Page, test } from "@playwright/test";
-import { brandName, homeTitle, myCoursesTitle } from "../lib/copy";
+import { brandName, homeTitle, learningTitle, myCoursesTitle } from "../lib/copy";
 import { catalogPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { repoCourse, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -14,7 +14,7 @@ import {
   watchRequests,
 } from "./request-watch";
 
-// #646 (ia.md FU30 "Decided by #495"): the three links to / send no request for / at all, neither after the
+// #646 (ia.md FU30 "Decided by #495"): the links to / send no request for / at all, neither after the
 // document load (for the Sheet's link, the load and the Sheet's opening) nor on a hover or a touch. The router cache is
 // made stale before the action, because on a fresh cache the links that prefetch sent nothing on a hover or a touch
 // either (#449), so only a stale one lets the action's own window go red. The myCoursesTitle link of the same place
@@ -52,7 +52,7 @@ interface HomeLinks {
 }
 
 interface HomeLinkCase {
-  id: "header" | "sidebar" | "sheet";
+  id: "header" | "header-learning" | "sidebar" | "sheet" | "sheet-learning";
   what: string;
   /** Loads the page and returns both links. */
   open(page: Page): Promise<HomeLinks>;
@@ -60,6 +60,33 @@ interface HomeLinkCase {
 
 async function openCatalog(page: Page): Promise<void> {
   await page.goto(catalogPath((await repoCourse()).id));
+}
+
+const NARROW = { width: 375, height: 812 };
+
+/** A link to / of the menu Sheet, which opens below 64rem only. */
+function sheetCase(id: HomeLinkCase["id"], name: string, key: string): HomeLinkCase {
+  return {
+    id,
+    what: `the Sheet's ${key} link`,
+    open: async (page) => {
+      const { courseId, next } = await repoDashboard();
+      if (next === null) throw new NoNextLessonError(courseId);
+      await page.setViewportSize(NARROW);
+      await page.goto(lessonStepPath(courseId, next.id, "theory"));
+      await waitForHydration(
+        menuButton(page),
+        "the menu button hydrated before it opens the Sheet",
+      );
+      await menuButton(page).click();
+      const dialog = menuDialog(page);
+      await expect(dialog).toBeVisible();
+      return {
+        home: dialog.getByRole("link", { name, exact: true }),
+        control: dialog.getByRole("link", { name: myCoursesTitle, exact: true }),
+      };
+    },
+  };
 }
 
 const CASES: HomeLinkCase[] = [
@@ -75,6 +102,17 @@ const CASES: HomeLinkCase[] = [
     },
   },
   {
+    id: "header-learning",
+    what: "the header's learningTitle link",
+    open: async (page) => {
+      await openCatalog(page);
+      return {
+        home: page.getByRole("banner").getByRole("link", { name: learningTitle, exact: true }),
+        control: sidebarLink(page, myCoursesTitle),
+      };
+    },
+  },
+  {
     id: "sidebar",
     what: "the sidebar's homeTitle link",
     open: async (page) => {
@@ -82,27 +120,8 @@ const CASES: HomeLinkCase[] = [
       return { home: sidebarLink(page, homeTitle), control: sidebarLink(page, myCoursesTitle) };
     },
   },
-  {
-    // The lesson page has no sidebar, so its homeTitle link is in the Sheet.
-    id: "sheet",
-    what: "the Sheet's homeTitle link",
-    open: async (page) => {
-      const { courseId, next } = await repoDashboard();
-      if (next === null) throw new NoNextLessonError(courseId);
-      await page.goto(lessonStepPath(courseId, next.id, "theory"));
-      await waitForHydration(
-        menuButton(page),
-        "the menu button hydrated before it opens the Sheet",
-      );
-      await menuButton(page).click();
-      const dialog = menuDialog(page);
-      await expect(dialog).toBeVisible();
-      return {
-        home: dialog.getByRole("link", { name: homeTitle, exact: true }),
-        control: dialog.getByRole("link", { name: myCoursesTitle, exact: true }),
-      };
-    },
-  },
+  sheetCase("sheet", homeTitle, "homeTitle"),
+  sheetCase("sheet-learning", learningTitle, "learningTitle"),
 ];
 
 // A touchStart and a touchCancel with no click (#449): it reaches the link's onTouchStart and navigates nowhere.

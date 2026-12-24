@@ -28,6 +28,7 @@ import {
 } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, MIN_FRAGMENTS, sha256 } from "./leak-fragments";
+import { dialogLessonLink, openModuleDialog } from "./module-dialog";
 import { passQuiz } from "./quiz-pass";
 import { firstLineOf, RequestFailedError } from "./request-error";
 
@@ -653,14 +654,11 @@ test("a client navigation's RSC payloads serve no grader fragment", async ({ pag
 
   await page.goto(catalogPath(catalogForTests.id));
   await capture.settle(page);
-  const firstLessonLink = page
-    .locator(`main a[href="${lessonPath(catalogForTests.id, first.id)}"]`)
-    .first();
-  await waitForHydration(
-    firstLessonLink,
-    "the catalog's first-lesson link is hydrated: an earlier click loads the lesson as a document and reads no RSC payload",
-  );
-  await firstLessonLink.click();
+  const firstModule = catalogForTests.modules.find((module) => module.lessons.includes(first));
+  if (firstModule === undefined) throw new Error(`lesson ${first.id} is in no module`);
+  // The dialog exists only on a hydrated page, so its link is a client navigation and reads an RSC payload.
+  const dialog = await openModuleDialog(page, firstModule.id);
+  await dialogLessonLink(dialog, catalogForTests.id, first.id).click();
   await expect(page.getByRole("heading", { level: 1, name: first.title })).toBeVisible();
   await capture.settle(page);
   const catalogCrumb = page

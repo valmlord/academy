@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { closeLabel, homeTitle, menuLabel } from "@/lib/copy";
+import { closeLabel, learningTitle, menuLabel } from "@/lib/copy";
 import { FrameCoursesProvider } from "./frame-courses";
 import { MenuSheet } from "./menu-sheet";
 
@@ -31,7 +31,6 @@ describe("MenuSheet", () => {
 
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(trigger).toHaveAttribute("data-frame-menu");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -42,7 +41,7 @@ describe("MenuSheet", () => {
 
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("navigation", { name: menuLabel })).toBe(dialog.querySelector("nav"));
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: homeTitle }));
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: learningTitle }));
     const buttons = dialog.querySelectorAll("a, button");
     expect(buttons[buttons.length - 1]).toBe(screen.getByRole("button", { name: closeLabel }));
   });

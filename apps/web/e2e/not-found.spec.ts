@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   brandName,
   homeTitle,
+  learningTitle,
   notFoundSentence,
   notFoundTitle,
   openCourseLabel,
@@ -47,10 +48,10 @@ async function expectNotFoundPage(page: Page): Promise<void> {
   await expect(main.locator("p")).toHaveText([notFoundSentence]);
   await expect(main.getByRole("alert")).toHaveCount(0);
   await expect(main.locator("svg, img")).toHaveCount(0);
-  // AC5: the header links the brand only; the sidebar is shown (frame page at the default 1280) and marks no place
+  // AC5: the header links the brand and the dashboard; the sidebar is shown (frame page at the default 1280) and marks no place
   // current, since a not-found URL is none of its places.
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName]);
+  await expect(banner.getByRole("link")).toHaveText([brandName, learningTitle]);
   await expect(banner.locator("[aria-current]")).toHaveCount(0);
   await expect(sidebar(page)).toBeVisible();
   await expect(sidebarLink(page, homeTitle)).toBeVisible();

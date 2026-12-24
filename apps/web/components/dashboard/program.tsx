@@ -48,12 +48,7 @@ function ProgramModule({
       ) : (
         <ItemGroup aria-labelledby={headingId}>
           {module.lessons.map((lesson) => (
-            <LessonLine
-              key={lesson.id}
-              courseId={courseId}
-              lesson={{ ...lesson, prerequisites: [] }}
-              showsDuration={false}
-            />
+            <LessonLine key={lesson.id} courseId={courseId} lesson={lesson} />
           ))}
         </ItemGroup>
       )}

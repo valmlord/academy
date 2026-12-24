@@ -7,10 +7,9 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { menuLabel } from "@/lib/copy";
 import { FrameNav } from "./frame-nav";
 
-// The header's menu button and its Sheet (frame-and-steps.md "The two Sheets", side left where the sidebar is):
-// the same list as the sidebar, read from the same provider. A link press closes the Sheet at once; Esc, the
-// close button and the scrim close it too, and Radix returns focus to the button. `data-frame-menu` is what the
-// globals.css rule hides from 64rem on a frame page, where the sidebar shows the list.
+// The header's menu button and its Sheet (reference-structure.md A764-16, side left where the sidebar is), below
+// 64rem only: from there the header shows the links and a frame page its sidebar. A link press closes the Sheet at
+// once; Esc, the close button and the scrim close it too, and Radix returns focus to the button.
 export function MenuSheet(): ReactElement {
   const [isOpen, setOpen] = useState(false);
   const titleId = useId();
@@ -27,7 +26,7 @@ export function MenuSheet(): ReactElement {
   return (
     <Sheet open={isOpen} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="sm" data-frame-menu className="-ml-2">
+        <Button variant="ghost" size="sm" className="-ml-2 lg:hidden">
           <MenuIcon />
           {menuLabel}
         </Button>
@@ -39,7 +38,7 @@ export function MenuSheet(): ReactElement {
           <SheetTitle id={titleId}>{menuLabel}</SheetTitle>
         </SheetHeader>
         <div className="flex flex-col gap-6 px-3 pt-2 pb-8">
-          <nav ref={navRef} aria-labelledby={titleId}>
+          <nav ref={navRef} aria-labelledby={titleId} className="flex flex-col gap-2">
             <FrameNav tone="sheet" onNavigate={() => setOpen(false)} />
           </nav>
         </div>

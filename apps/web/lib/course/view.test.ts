@@ -17,7 +17,8 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { readyLesson } from "@/test/integration/course-tree";
-import { commandCheck, hiddenTaskCheck } from "@/test/progress-facts";
+import { commandCheck, hiddenTaskCheck, quizCheck } from "@/test/progress-facts";
+import type { CheckMark, CheckMarksRead } from "../progress/check-marks";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import { readEveryCourse } from "./courses";
 import { CourseRootReadError } from "./errors";
@@ -35,7 +36,9 @@ import {
   toDashboardView,
   toFrameCourses,
   toLessonView,
+  toModuleViews,
   toMyCourseRows,
+  visibleLessonsOf,
 } from "./view";
 
 let fixture: CourseFixture;
@@ -781,5 +784,139 @@ describe("toFrameCourses", () => {
     expect(
       toFrameCourses({ kind: "root-failure", error: new CourseRootReadError(".", "missing") }),
     ).toBeNull();
+  });
+});
+
+describe("toModuleViews", () => {
+  const NO_MARKS: CheckMarksRead = { kind: "read", marks: new Map() };
+  const NO_EXAMS: ReadonlySet<string> = new Set();
+
+  it.each<[string, Record<string, LessonProgressStatus>, (string | null)[]]>([
+    ["no row", {}, ["empty", "empty"]],
+    ["only an uncounted lesson's row", { u: "completed" }, ["empty", "empty"]],
+    ["one lesson started", { a: "in-progress" }, ["half", "empty"]],
+    ["one not passed, the other passed", { a: "completed", b: "not-passed" }, ["half", "empty"]],
+    ["every counted lesson passed", { a: "completed", b: "completed" }, ["full", "empty"]],
+  ])("fills each module's dot from its counted lessons: %s", (_label, rows, dots) => {
+    const views = toModuleViews(
+      TWO_MODULES,
+      readOf("course", Object.entries(rows)),
+      NO_MARKS,
+      NO_EXAMS,
+    );
+
+    expect(views.map((view) => view.dot)).toEqual(dots);
+  });
+
+  it("marks the course's next lesson in its own module only", () => {
+    const progress = readOf("course", [
+      ["a", "completed"],
+      ["b", "completed"],
+    ]);
+
+    const views = toModuleViews(TWO_MODULES, progress, NO_MARKS, NO_EXAMS);
+
+    expect(views.map((view) => view.marker)).toEqual([null, { kind: "next", lessonId: "c" }]);
+  });
+
+  // Each lesson is named by the one step, beside theory, it has; the exam is a quiz whose dir closedExams returned.
+  const STEPS = courseOf([
+    [
+      readyLesson("practice", [commandCheck("c")]),
+      readyLesson("quiz", [quizCheck("c")]),
+      readyLesson("exam", [quizCheck("c")]),
+      readyLesson("theory", []),
+    ],
+  ]);
+  const closed = (checkKind: CheckMark["checkKind"]): CheckMark[] => [
+    { checkId: "c", checkKind, mark: "closed" },
+  ];
+  const CLOSED_MARKS: CheckMarksRead = {
+    kind: "read",
+    marks: new Map([
+      [
+        "course",
+        new Map([
+          ["practice", closed("command")],
+          ["quiz", closed("quiz")],
+          ["exam", closed("quiz")],
+        ]),
+      ],
+    ]),
+  };
+  const EXAM_DIRS = new Set(["00-module/exam"]);
+  const dotsOf = (progress: ProgressRead, marks: CheckMarksRead): unknown =>
+    toModuleViews(STEPS, progress, marks, EXAM_DIRS)[0]?.lessons.map((lesson) => [
+      lesson.quiz,
+      lesson.practice,
+    ]);
+  const OPEN_DOTS = [
+    [null, "open"],
+    ["open", null],
+    ["open", null],
+    [null, null],
+  ];
+
+  it("crosses a closed practice and a closed exam, not a closed ordinary quiz, and leaves a missing step null", () => {
+    expect(dotsOf(FIRST_RUN_PROGRESS, CLOSED_MARKS)).toEqual([
+      [null, "closed"],
+      ["open", null],
+      ["closed", null],
+      [null, null],
+    ]);
+  });
+
+  it("keeps every step dot open and the module dot and marker when the marks cannot be read", () => {
+    const progress = readOf("course", [["practice", "in-progress"]]);
+
+    const [view] = toModuleViews(STEPS, progress, { kind: "failed" }, NO_EXAMS);
+
+    expect(dotsOf(progress, { kind: "failed" })).toEqual(OPEN_DOTS);
+    expect([view?.dot, view?.marker?.lessonId]).toEqual(["half", "practice"]);
+  });
+
+  it("shows no module dot, marker or mark while progress cannot be read", () => {
+    const [view] = toModuleViews(STEPS, FAILED, CLOSED_MARKS, EXAM_DIRS);
+
+    expect(dotsOf(FAILED, CLOSED_MARKS)).toEqual(OPEN_DOTS);
+    expect([view?.dot, view?.marker]).toEqual([null, null]);
+  });
+
+  it("names the first module with more than half project lessons as the project", () => {
+    const project = (id: string): Lesson => counted(id);
+    const other = (id: string): Lesson => ({ ...counted(id), type: "theory" });
+    const course = courseOf([
+      [project("a"), other("b")],
+      [project("c"), project("d"), other("e")],
+      [project("f")],
+    ]);
+
+    const views = toModuleViews(course, FIRST_RUN_PROGRESS, NO_MARKS, NO_EXAMS);
+
+    expect(views.map((view) => view.isProject)).toEqual([false, true, false]);
+  });
+
+  it("keeps a module with no visible lesson, with no lesson, dot or marker", async () => {
+    const views = toModuleViews(await read(), FIRST_RUN_PROGRESS, NO_MARKS, NO_EXAMS);
+
+    expect(views[1]).toEqual({
+      id: "later",
+      title: "Later",
+      isProject: false,
+      dot: null,
+      lessons: [],
+      marker: null,
+    });
+  });
+});
+
+describe("visibleLessonsOf", () => {
+  it("lists the ready lessons of ready modules in course order with their module", async () => {
+    const lessons = visibleLessonsOf(await read());
+
+    expect(lessons.map(({ module, node }) => [module.module.id, node.lesson.id])).toEqual([
+      ["basics", "first-lesson"],
+      ["basics", "second-lesson"],
+    ]);
   });
 });
