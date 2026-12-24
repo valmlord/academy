@@ -1,9 +1,9 @@
 id: ccd-guardrails-privilege
-title: "Детерминированные ограничения и минимальные права: правила, хуки, изоляция"
+title: "Как запретить действие, а не попросить: правила, хуки, права"
 type: quiz
 outcomes:
-  - "Выбирает детерминированное ограничение (хук, deny-правило, изоляция) и минимальные права так, чтобы разрушительное действие не выполнилось даже при враждебной инструкции, и называет, где выбранное ограничение не держит."
-estimatedMinutes: 35
+  - "Выбирает запрет в коде (хук, deny-правило, изоляция) и минимальные права так, чтобы опасное действие не выполнилось даже после враждебной инструкции, и находит, где такой запрет не держит."
+estimatedMinutes: 30
 status: ready
 prerequisites:
   - ccd-prompt-injection
@@ -11,31 +11,31 @@ prerequisites:
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Deterministic Guardrails and Least Privilege"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Configure permissions (deny, ask, allow; что Bash-правило не ловит; хуки и код 2; моды в unmanaged-сессии)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Configure permissions (порядок deny, ask, allow; какие записи команды Bash-правило не замечает; хук с кодом 2 до правил; моды)"
     url: https://code.claude.com/docs/en/permissions
-    checkedAt: "2026-12-23"
-  - title: "Claude Code: Hooks reference (коды выхода, non-blocking error, onFailure, Windows без Git Bash)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Hooks reference (коды выхода, сбой хука, onFailure)"
     url: https://code.claude.com/docs/en/hooks
-    checkedAt: "2026-12-23"
-  - title: "Claude Code: Bash sandboxing (isn't a security boundary, контейнер или VM)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Bash sandboxing (isn't a security boundary, контейнер или виртуальная машина)"
     url: https://code.claude.com/docs/en/sandboxing
-    checkedAt: "2026-12-23"
-  - title: "Claude Agent SDK: Configure permissions (порядок проверки, canUseTool, allowedTools и disallowedTools, dontAsk и установленный мод)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Configure permissions (порядок проверки, canUseTool, allowedTools и disallowedTools, dontAsk)"
     url: https://code.claude.com/docs/en/agent-sdk/permissions
-    checkedAt: "2026-12-23"
-  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (сбой callback, onFailure)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (сбой функции-хука, onFailure)"
     url: https://code.claude.com/docs/en/agent-sdk/hooks
-    checkedAt: "2026-12-23"
-  - title: "Claude Agent SDK: Securely deploying AI agents (минимальные права: каталоги, сеть, учётные данные, capabilities)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Securely deploying AI agents (минимальные права: папки, сеть, Linux capabilities)"
     url: https://code.claude.com/docs/en/agent-sdk/secure-deployment
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
 checks:
   - id: guardrails-quiz
-    title: "Квиз: правила разрешений, хуки, SDK, изоляция"
+    title: "Квиз: что остановит команду, а что её пропустит"
     kind: quiz
     file: quiz.yaml
-    passScore: 0.75
+    passScore: 0.8
     weight: 1
     attempts:
       limit: 3
