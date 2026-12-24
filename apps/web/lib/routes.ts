@@ -26,6 +26,12 @@ export function lessonStepPath(courseId: string, lessonId: string, step: LessonS
   return `${lessonPath(courseId, lessonId)}/${step}`;
 }
 
+/** The practice step's checks tab with one attempt's deep link (design/flows/ia.md "Attempt deep link"). */
+export function attemptDeepLinkPath(courseId: string, lessonId: string, attemptId: string): string {
+  const query = new URLSearchParams({ tab: "checks", attempt: attemptId });
+  return `${lessonStepPath(courseId, lessonId, "practice")}?${query.toString()}`;
+}
+
 // Exactly `/courses/<c>/lessons/<l>`, or one of its step pages: two non-empty segments, then at
 // most a step.
 const LESSON_PATH = new RegExp(

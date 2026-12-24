@@ -1,17 +1,11 @@
 "use client";
 
-import {
-  type MouseEvent,
-  type ReactElement,
-  type RefObject,
-  useId,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type MouseEvent, type ReactElement, type RefObject, useId, useState } from "react";
+import { AttemptDate } from "@/components/attempt-date";
 import { resultWordAndIcon } from "@/components/check-bar/check-row-view";
 import { hasNoRunYet, RawError } from "@/components/check-bar/check-rows";
 import { ICON_NOTE_CLASS_NAME } from "@/components/dashboard/icon-note";
-import { srOnlyInlineClassName } from "@/components/lesson-steps/nav-list-styles";
+import { FieldJoint } from "@/components/field-joint";
 import { StatusIcon } from "@/components/status-icon";
 import { Button } from "@/components/ui/button";
 import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
@@ -29,7 +23,6 @@ import {
 import type { HistoryAttemptView, HistoryResultView } from "@/lib/progress/attempt-history";
 import {
   attemptSummary,
-  formatAttemptDate,
   HISTORY_HEADING_ID,
   type HistoryStatus,
   historyAttemptElementId,
@@ -51,30 +44,11 @@ export interface AttemptHistoryProps {
   attachStatusContainer(node: HTMLDivElement | null): void;
 }
 
-// The ". " between the fields of a row, read but not shown (A72-19).
-const FIELD_JOINT = ". ";
-
 // The check rows' list and trigger, so both lists of the panel line up (proto.css `.check-list`,
 // `.check-row-trigger, .history-plain`).
 const LIST_CLASS_NAME = "flex flex-col rounded-lg border [&>li+li]:border-t";
 const ROW_GRID_CLASS_NAME =
   "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 py-3 text-left";
-
-function subscribeToNothing(): () => void {
-  return () => undefined;
-}
-
-/**
- * False in the server render and in hydration, true after, so a date in the browser's zone never
- * differs from the server's HTML.
- */
-function useIsHydrated(): boolean {
-  return useSyncExternalStore(
-    subscribeToNothing,
-    () => true,
-    () => false,
-  );
-}
 
 export function AttemptHistory({
   view,
@@ -184,7 +158,6 @@ function AttemptRow({ attempt, isOpen, onToggle }: AttemptRowProps): ReactElemen
 
 /** The status icon, then the Item content: number, date and summary, joined by hidden ". ". */
 function AttemptFields({ attempt }: { attempt: HistoryAttemptView }): ReactElement {
-  const isHydrated = useIsHydrated();
   const summary = attemptSummary(attempt.results);
   return (
     <>
@@ -192,13 +165,10 @@ function AttemptFields({ attempt }: { attempt: HistoryAttemptView }): ReactEleme
       <ItemContent>
         <ItemTitle>
           {attemptNumberLabel(attempt.number)}
-          <span className={srOnlyInlineClassName}>{FIELD_JOINT}</span>
+          <FieldJoint />
         </ItemTitle>
         <ItemDescription>
-          <time dateTime={attempt.startedAt.toISOString()}>
-            {isHydrated ? formatAttemptDate(attempt.startedAt, new Date()) : null}
-          </time>
-          {isHydrated ? <span className={srOnlyInlineClassName}>{FIELD_JOINT}</span> : null}
+          <AttemptDate startedAtIso={attempt.startedAt.toISOString()} />
         </ItemDescription>
         <ItemDescription>{summary.text}</ItemDescription>
       </ItemContent>

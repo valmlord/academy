@@ -5,6 +5,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { cookies } from "next/headers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardMain } from "@/components/dashboard/frame";
+import { MENTOR_REMARKS_ID } from "@/components/dashboard/mentor-remarks";
+import { formatAttemptDate } from "@/components/lesson/attempt-history-view";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   allLessonsFinishedTitle,
@@ -12,6 +14,9 @@ import {
   continueLessonLabel,
   courseErrorTitle,
   durationLabel,
+  mentorRemarksEmptyText,
+  mentorRemarksErrorText,
+  mentorRemarksHeading,
   myCoursesTitle,
   nextLessonHeading,
   noCountedLessonsInCourseMessage,
@@ -28,6 +33,11 @@ import {
 } from "@/lib/copy";
 import { FIRST_RUN_PROGRESS } from "@/lib/course/view";
 import { READ_HOLD_COOKIE } from "@/lib/e2e-read-hold";
+import {
+  type MentorRemarksRead,
+  type MentorRemarkView,
+  NO_MENTOR_REMARKS,
+} from "@/lib/progress/mentor-remarks";
 import type { ProgressRead } from "@/lib/progress/stored-progress";
 import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
@@ -41,7 +51,11 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { fsCalls, useCourseRoot } from "@/test/course-server-fake";
-import { useStoredProgress } from "@/test/progress-server-fake";
+import {
+  mentorRemarksCalls,
+  useMentorRemarks,
+  useStoredProgress,
+} from "@/test/progress-server-fake";
 import {
   queueRetryAnswer,
   RetriedPage,
@@ -109,6 +123,7 @@ afterEach(() => {
   takeAnyRetryFocus();
   vi.unstubAllEnvs();
   useStoredProgress(FIRST_RUN_PROGRESS);
+  useMentorRemarks(NO_MENTOR_REMARKS);
 });
 
 /** List order: the theory-only course, then both fixture courses, each read. */
@@ -415,6 +430,170 @@ describe("the dashboard page over stored progress", () => {
     expect(within(main).getByText(progressUnavailableTitle)).toBeInTheDocument();
     expect(within(main).queryByRole("progressbar")).toBeNull();
     expect(program(main)).not.toHaveTextContent(nextLessonHeading);
+  });
+});
+
+const PASSED_REMARK: MentorRemarkView = {
+  attemptId: "5e1f0c2a-7b3d-4c8e-9a6f-000000000105",
+  courseId: FIXTURE_COURSE_ID,
+  lessonId: "second-lesson",
+  startedAt: new Date("2025-03-14T15:50:00Z"),
+  status: "passed",
+  isFormatError: false,
+  excerpt: "The plan has a check per step.",
+  courseTitle: "Fixture course",
+  lessonTitle: "Second lesson",
+};
+const FAILED_REMARK: MentorRemarkView = {
+  ...PASSED_REMARK,
+  attemptId: "5e1f0c2a-7b3d-4c8e-9a6f-000000000104",
+  startedAt: new Date("2025-03-14T15:30:00Z"),
+  status: "failed",
+  excerpt: "Only the last step has a check...",
+};
+const TWO_REMARKS: MentorRemarksRead = { kind: "read", remarks: [PASSED_REMARK, FAILED_REMARK] };
+
+function remarksSection(main: HTMLElement): HTMLElement {
+  return within(main).getByRole("region", { name: mentorRemarksHeading });
+}
+
+function deepLink(remark: MentorRemarkView): string {
+  return `/courses/${remark.courseId}/lessons/${remark.lessonId}/practice?tab=checks&attempt=${remark.attemptId}`;
+}
+
+describe("mentor remarks (F39, #741)", () => {
+  it("lists the remarks last in main, after the program, each a link named by its fields to its attempt (AC2, AC12)", async () => {
+    useCourseRoot(fixture.root);
+    useMentorRemarks(TWO_REMARKS);
+
+    const main = await renderDashboard();
+
+    const section = remarksSection(main);
+    expect(section).toHaveAttribute("id", MENTOR_REMARKS_ID);
+    expect(section).toHaveAttribute("aria-labelledby", "mentor-remarks-heading");
+    expect(within(section).getByRole("heading", { level: 2 })).toHaveAttribute(
+      "id",
+      "mentor-remarks-heading",
+    );
+    expect(Array.from(main.querySelectorAll("section")).at(-1)).toBe(section);
+    expect(program(main).nextElementSibling).toBe(section);
+    const list = within(section).getByRole("list", { name: mentorRemarksHeading });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    const links = within(list).getAllByRole("link");
+    // A link's name is its text. dom-accessibility-api trims the hidden ". " joins, which Playwright's name
+    // computation keeps, so the text is compared here and the name by e2e MR-1.
+    expect(links.map((link) => link.textContent)).toEqual([
+      `Second lesson. Fixture course. ${formatAttemptDate(PASSED_REMARK.startedAt, new Date())}. Пройдено. ${PASSED_REMARK.excerpt}`,
+      `Second lesson. Fixture course. ${formatAttemptDate(FAILED_REMARK.startedAt, new Date())}. Не пройдено. ${FAILED_REMARK.excerpt}`,
+    ]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      deepLink(PASSED_REMARK),
+      deepLink(FAILED_REMARK),
+    ]);
+    expect(
+      links.map((link) => link.querySelector("[data-status]")?.getAttribute("data-status")),
+    ).toEqual(["success", "destructive"]);
+  });
+
+  it("shows the empty text and no list when there is no remark", async () => {
+    useCourseRoot(fixture.root);
+
+    const main = await renderDashboard();
+
+    const section = remarksSection(main);
+    expect(within(section).getByText(mentorRemarksEmptyText)).toBeInTheDocument();
+    expect(section.querySelector("ul")).toBeNull();
+  });
+
+  it("shows the error text with the info icon when the read fails, and the rest of the page as without the failure", async () => {
+    useCourseRoot(fixture.root);
+    useMentorRemarks({ kind: "failed" });
+
+    const main = await renderDashboard();
+
+    const section = remarksSection(main);
+    const note = within(section).getByText(mentorRemarksErrorText).closest("p");
+    expect(note?.querySelector('[data-status="info"]')).not.toBeNull();
+    expect(section.querySelector("ul")).toBeNull();
+    expect(screen.getByRole("region", { name: nextLessonHeading })).toBeInTheDocument();
+    expect(within(main).getByRole("progressbar")).toBeInTheDocument();
+    expect(within(program(main)).getAllByRole("heading", { level: 3 })).toHaveLength(2);
+    expect(
+      Array.from(
+        main.querySelectorAll('[aria-live], [role="status"], [role="alert"]'),
+        (element) => element.id,
+      ),
+    ).toEqual(["dashboard-status"]);
+  });
+
+  it.each<[string, () => void]>([
+    [
+      "the course error",
+      () => {
+        rmSync(fixture.path(BROKEN_COURSE_ID), { recursive: true });
+        breakFixtureModule();
+        useCourseRoot(fixture.root);
+      },
+    ],
+    ["the root error", () => useCourseRoot(missingRoot())],
+    ["the empty state with no visible lesson", useOnlyCourseWithoutLessons],
+  ])("renders no remarks section with %s", async (_state, arrange) => {
+    arrange();
+    useMentorRemarks(TWO_REMARKS);
+
+    const main = await renderDashboard();
+
+    expect(main.querySelector(`#${MENTOR_REMARKS_ID}`)).toBeNull();
+  });
+
+  it("does not read the remarks when the course root fails", async () => {
+    useCourseRoot(missingRoot());
+    useMentorRemarks(TWO_REMARKS);
+
+    await renderDashboard();
+
+    expect(mentorRemarksCalls()).toEqual([]);
+  });
+
+  it("reads the remarks once, for the session user over every listed course", async () => {
+    useCourseRoot(fixture.root);
+    useMentorRemarks(NO_MENTOR_REMARKS);
+
+    await renderDashboard();
+
+    expect(mentorRemarksCalls()).toEqual([
+      { userId: SESSION.user.id, courseIds: [BROKEN_COURSE_ID, FIXTURE_COURSE_ID] },
+    ]);
+  });
+
+  it("puts the remark links right after the last lesson line in the Tab order (AC10)", async () => {
+    useCourseRoot(fixture.root);
+    useMentorRemarks(TWO_REMARKS);
+
+    const main = await renderDashboard();
+
+    expect(tabOrder(main)).toEqual([
+      startLessonLabel,
+      myCoursesTitle,
+      expect.stringContaining("01. First lesson"),
+      expect.stringContaining("02. Second lesson"),
+      expect.stringContaining(PASSED_REMARK.excerpt),
+      expect.stringContaining(FAILED_REMARK.excerpt),
+    ]);
+  });
+
+  it.each<[string, ProgressRead]>([
+    ["the end Card", secondLessonRead("completed")],
+    ["the progress error", { kind: "failed" }],
+  ])("renders the section beside %s", async (_form, progress) => {
+    rmSync(fixture.path(BROKEN_COURSE_ID), { recursive: true });
+    useCourseRoot(fixture.root);
+    useStoredProgress(progress);
+    useMentorRemarks(TWO_REMARKS);
+
+    const main = await renderDashboard();
+
+    expect(within(remarksSection(main)).getAllByRole("link")).toHaveLength(2);
   });
 });
 

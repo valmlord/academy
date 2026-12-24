@@ -1367,6 +1367,69 @@ test("E-ac13-growth-top: at 480 px of height the focused run button stays in vie
   }
 });
 
+// #750: a focus scroll stops on whole pixels, so an overhang below half a pixel is rounded away and the button stays
+// past the edge. 0.25 is a multiple of Chromium's 1/64 px layout unit and rounds down; the test builds it itself, so
+// it does not depend on the fixture prose that happens to give K2 (fixture-checks.spec.ts) a fractional offset.
+const subpixelOverhangPx = 0.25;
+const layoutUnitPx = 1 / 64;
+
+test("E-ac13-subpixel: at 640x480 a run button 0.25 px past the bottom edge is fully in view after the focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.goto(practicePath(practiceLesson));
+  await waitForHydration(runChecksButton(page), "hydrated before the switch at 640x480");
+  await switchTab(page, lessonPaneTabLabel).click();
+  // Focus must not be in the bar, so keepFocusedCheckInView cannot scroll on its own; the spacer cannot shrink in
+  // the pane's column flex, and it gives the button's document bottom the fractional part 0.25.
+  const { bottomBefore, spacerPx } = await runChecksButton(page).evaluate((button, overhang) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    window.scrollTo(0, 0);
+    const bottom = button.getBoundingClientRect().bottom + window.scrollY;
+    const pane = document.querySelector<HTMLElement>('.lesson-layout > [data-pane="lesson"]');
+    if (pane === null)
+      throw new Error("the lesson layout has no lesson pane to prepend the spacer to");
+    const height = (((overhang - (bottom % 1)) % 1) + 1) % 1;
+    const spacer = document.createElement("div");
+    spacer.style.flex = "none";
+    spacer.style.height = `${height}px`;
+    pane.prepend(spacer);
+    return { bottomBefore: bottom, spacerPx: height };
+  }, subpixelOverhangPx);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  const placed = await runChecksButton(page).evaluate((button, overhang) => {
+    const bottom = button.getBoundingClientRect().bottom + window.scrollY;
+    const target = bottom - window.innerHeight - overhang;
+    window.scrollTo(0, target);
+    const box = button.getBoundingClientRect();
+    return {
+      bottom,
+      target,
+      scrollY: window.scrollY,
+      overhang: box.bottom - window.innerHeight,
+      isTopInView: box.top < window.innerHeight,
+    };
+  }, subpixelOverhangPx);
+  const measured = `B0=${bottomBefore}, h=${spacerPx}, B=${placed.bottom}, N=${placed.target}, scrollY=${placed.scrollY}, overhang=${placed.overhang}`;
+  expect(placed.scrollY, `precondition: the page scrolled to N (${measured})`).toBe(placed.target);
+  expect(
+    Math.abs(placed.overhang - subpixelOverhangPx),
+    `precondition: the run button is 0.25 px past the bottom edge (${measured})`,
+  ).toBeLessThanOrEqual(layoutUnitPx);
+  expect(placed.isTopInView, `precondition: the run button's top is in view (${measured})`).toBe(
+    true,
+  );
+
+  await runChecksButton(page).focus();
+
+  await expectRunButtonInView(page, "after focus with a 0.25 px overhang at 640x480");
+});
+
 // Separate from E-f6-one-pane: its next F6 starts from the switch tab, which a Tab here would move.
 test("E-f6-one-pane-crumb: in one pane the course crumb is the next Tab after the lesson pane's switch tab (AC76)", async ({
   page,

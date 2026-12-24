@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { createDb, lessonProgress, users } from "@academy/db";
-import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { toOklch } from "../lib/computed-colour";
 import { resetConfirmLabel, volumeRecreatedNote } from "../lib/copy";
@@ -22,6 +22,7 @@ import {
 } from "../playwright.config";
 import { credentials, useOwnBucket } from "./fixtures";
 import { runningStatusPattern } from "./running-status";
+import { shotsRoot } from "./shots";
 import {
   dialogButton,
   ENVIRONMENT_START_TIMEOUT_MS,
@@ -57,7 +58,6 @@ test.setTimeout(300_000);
 const { volumeRecreated: lesson } = await terminalLessons();
 const path = pathOf(lesson);
 
-const SHOTS_VARIABLE = "E2E_DESIGN_SHOTS_DIR";
 const COLOURS_FILE = "app-recreated-destructive-colours.json";
 
 class VolumeRecreatedRefusedError extends Error {
@@ -85,13 +85,6 @@ class NoProgressRowError extends Error {
   }
 }
 
-class RelativeShotsDirError extends Error {
-  constructor() {
-    super(`${SHOTS_VARIABLE} is not an absolute path`);
-    this.name = "RelativeShotsDirError";
-  }
-}
-
 const execFileAsync = promisify(execFile);
 const docker: DockerRun = async (args) => (await execFileAsync("docker", [...args])).stdout;
 
@@ -116,14 +109,6 @@ async function startedRowUserId(): Promise<string | null> {
   } finally {
     await handle.close();
   }
-}
-
-/** E2E_DESIGN_SHOTS_DIR when it is absolute, the project's output otherwise; a relative value throws. */
-function shotsRoot(testInfo: TestInfo): string {
-  const value = process.env[SHOTS_VARIABLE];
-  if (value === undefined) return join(testInfo.project.outputDir, "design");
-  if (!isAbsolute(value)) throw new RelativeShotsDirError();
-  return value;
 }
 
 async function expectRecreatedNote(page: Page): Promise<void> {
