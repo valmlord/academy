@@ -1,10 +1,10 @@
 id: ccd-grounding-drill
-title: "Ответы с опорой на документы, citations, полный контекст или извлечение; тренировка по домену 6"
+title: 'Ответы с опорой на документы: показать место или сказать "не найдено"'
 type: quiz
 outcomes:
-  - "Выбирает конфигурацию запроса с опорой на документы: citations, ответ \"не найдено\", длинные документы в начале и вопрос в конце. Выбирает полный контекст или извлечение по размеру корпуса, цене и свежести."
-  - "Отвечает на смешанные пункты домена 6: инструкции compaction, защитный разбор ответа с citations."
-estimatedMinutes: 45
+  - "Выбирает запрос, в котором модель отвечает только по документам, показывает место цитатой (citations) или говорит \"не найдено\"; выбирает, вложить документы целиком или найти нужные части, по размеру, цене и свежести."
+  - "Решает на английском смешанные пункты домена 6: очистка результатов инструментов, повторный прогон eval, поля вместе с цитатами."
+estimatedMinutes: 30
 status: ready
 prerequisites:
   - ccd-context-sessions
@@ -13,58 +13,40 @@ prerequisites:
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Grounding and Source Citation"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Citations (включение на документах, типы документов, сканы, cited_text, несовместимость с output_config.format)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Citations (включение на всех документах, указатели, сканы без текста, cited_text, несовместимость с output_config.format)"
     url: https://platform.claude.com/docs/en/build-with-claude/citations
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Search results (блоки search_result с citations)"
-    url: https://platform.claude.com/docs/en/build-with-claude/search-results
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Web search tool (citations всегда включены, web_search_result_location)"
-    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Reduce hallucinations (I don't know, извлечение цитат, только из документов)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Reduce hallucinations (только из документов, право сказать, что ответа нет, сначала цитаты, потом ответ)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Prompting best practices (длинные данные сверху, вопрос в конце, теги document)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Prompting best practices (длинные документы сверху, вопрос в конце)"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Migrating to API version 2026-10-21 (document в assistant и citations в user дают 400)"
-    url: https://platform.claude.com/docs/en/api/migration-2026-10-21
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Models overview (текущие модели Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5, окно 1M токенов)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Models overview (окно 1M токенов у текущих моделей)"
     url: https://platform.claude.com/docs/en/models/overview
-    checkedAt: "2026-12-23"
-  - title: "Anthropic: Effective context engineering for AI agents (context rot, загрузка по идентификаторам)"
+    checkedAt: "2026-12-24"
+  - title: "Anthropic: Effective context engineering for AI agents (загрузка данных в момент запроса)"
     url: https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
-    checkedAt: "2026-12-23"
-  - title: "Anthropic: Introducing Contextual Retrieval (2024-09-19, порог 200k как старая цифра)"
-    url: https://www.anthropic.com/engineering/contextual-retrieval
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Embeddings (Anthropic не предлагает свою модель эмбеддингов)"
-    url: https://platform.claude.com/docs/en/build-with-claude/embeddings
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "Claude API: Using the Messages API (stateless по умолчанию, полная история в каждом запросе)"
     url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Message threads (beta, message-threads-2026-08-12, тред истекает около 5 минут после последнего ответа, не больше часа, цены не меняет)"
-    url: https://platform.claude.com/docs/en/build-with-claude/message-threads
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Prompt caching (механика, без цен)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Prompt caching (повторная отправка того же начала дешевле)"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs (citations вместе с output_config.format дают 400, prefill с JSON outputs невозможен)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs (citations вместе с output_config.format дают 400)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Compaction at a token threshold (beta, instructions, max_tokens ограничивает сводку, с instructions сводка только по видимому разговору)"
-    url: https://platform.claude.com/docs/en/build-with-claude/compaction-threshold
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Compaction on demand (beta, сводка читает весь разговор с instructions или без)"
-    url: https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Context editing (очистка старых результатов инструментов)"
+    url: https://platform.claude.com/docs/en/build-with-claude/context-editing
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Define success and build evaluations (много случаев с автоматической оценкой)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
+    checkedAt: "2026-12-24"
 checks:
   - id: grounding-drill-quiz
-    title: "Квиз: ответ только по документам, citations, порядок длинного контекста, свежесть данных, цена контекста"
+    title: "Квиз: опора на документы и смешанные пункты домена 6"
     kind: quiz
     file: quiz.yaml
     passScore: 0.8
