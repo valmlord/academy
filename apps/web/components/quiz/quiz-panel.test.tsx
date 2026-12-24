@@ -103,7 +103,7 @@ function renderQuiz(
     read: vi.fn(async () => ({ mode: "exam" as const, view: initial })),
   };
   render(
-    <StepStateProvider initialQuizState={initial.state} initialRestart={{ disabledReason: null }}>
+    <StepStateProvider initialRestart={{ disabledReason: null }}>
       <RestartQuizRow />
       <ExamPanel quiz={quiz} />
     </StepStateProvider>,

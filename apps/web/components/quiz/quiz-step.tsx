@@ -16,7 +16,6 @@ import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
 import type { LessonOutcome } from "@/lib/progress/rules";
 import { quizRulesNote } from "@/lib/quiz/rules-note";
 import type { LessonQuizView, OrdinaryQuizView, QuizView } from "@/lib/quiz/view";
-import type { QuizState } from "@/lib/quiz/view-data";
 import { OrdinaryQuiz } from "./ordinary-quiz";
 import { quizDraftKey } from "./quiz-draft";
 import { QuizPanel } from "./quiz-panel";
@@ -77,8 +76,7 @@ export interface QuizStepProps {
 
 // The quiz step's content below the step header (design/pages/lesson-quiz, proto.css `.quiz-step`):
 // the "Задание" block above question 1's view on a lesson with no practice step, the quiz in the mode
-// the server chose (A525-6), and, once a result or the review shows, the step end's "Далее". It
-// publishes the quiz state to the page, so the rail's "Квиз" mark follows an answer at once.
+// the server chose (A525-6), and, once a result or the review shows, the step end's "Далее".
 export function QuizStep(props: QuizStepProps): ReactElement {
   const { quiz, stepTitleId } = props;
   const initial = quiz.initial;
@@ -106,7 +104,6 @@ function OrdinaryStep({
   const draftKey = quizDraftKey(userId, quiz.courseId, quiz.lessonId);
   const session = useOrdinaryQuiz({ ...quiz, initial }, draftKey);
   const { screen } = session;
-  usePublishQuizState(session.view.hasPassed ? "passed" : "open");
   useRereadOfCachedPage(renderId, session.reread);
   return (
     <StepBody
@@ -131,7 +128,6 @@ function ExamStep({
 }: QuizStepProps & { view: QuizView }): ReactElement {
   const session = useQuizSession({ ...quiz, initial });
   const { view, shown } = session;
-  usePublishQuizState(view.state);
   useRereadOfCachedPage(renderId, session.reread);
   const isQuestionOneShown = shown.kind === "question" && shown.index === 0;
   const rulesNote = isQuestionOneShown ? quizRulesNote({ quiz: view, lessonOutcome }) : null;
@@ -149,7 +145,6 @@ function ExamStep({
 }
 
 function UnreadStep({ task, next }: QuizStepProps): ReactElement {
-  usePublishQuizState(null);
   const setRestart = useStepState()?.setRestart;
   useEffect(() => setRestart?.(() => null), [setRestart]);
   return (
@@ -157,13 +152,6 @@ function UnreadStep({ task, next }: QuizStepProps): ReactElement {
       <QuizLoadError />
     </StepBody>
   );
-}
-
-function usePublishQuizState(state: QuizState | null): void {
-  const setQuizState = useStepState()?.setQuizState;
-  useEffect(() => {
-    setQuizState?.(state);
-  }, [setQuizState, state]);
 }
 
 function useRereadOfCachedPage(renderId: string, reread: () => void): void {

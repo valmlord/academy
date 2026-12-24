@@ -3,7 +3,6 @@ import type { QuizFile } from "@academy/lesson-schema/schema";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StepArrival } from "@/components/lesson-steps/step-arrival";
-import type { StepState } from "@/components/lesson-steps/step-state-context";
 import { progressTrackClassName } from "@/components/ui/progress-styles";
 import {
   lessonTextErrorTitle,
@@ -65,8 +64,8 @@ import { TaskBlockBody } from "./task-block";
 import type { CheckQuizQuestion, ReadLessonQuiz, RestartQuiz } from "./use-ordinary-quiz";
 
 // U-quiz: the quiz step in the ordinary mode (each question checked at once, the result in its place),
-// the "Задание" block of a lesson with no practice step, the draft, the load error, the quiz state it
-// shares with the rail, and the one re-read of a page the router restores from its cache. The exam
+// the "Задание" block of a lesson with no practice step, the draft, the load error, and the one
+// re-read of a page the router restores from its cache. The exam
 // screen is quiz-panel.test.tsx's, "Пройти заново" restart-quiz-row.test.tsx's.
 
 const { refresh, router } = vi.hoisted(() => {
@@ -88,26 +87,19 @@ const FAILED_LINE = quizScoreLine(1, 2, 2);
 const PASSED_LINE = quizPassedResultLine(2, 2, 2);
 
 interface Step {
-  /** The page's shared step state as the last render left it. */
-  state(): StepState | null;
   /** The same page with other props, as router.refresh() brings them. */
   update(props: Partial<QuizStepPageProps>): void;
   unmount(): void;
 }
 
 function renderStep(options: Partial<QuizStepPageProps> = {}): Step {
-  let latest: StepState | null = null;
   const props: QuizStepPageProps = {
     initial: ordinaryQuizOf(),
     renderId: newRenderId(),
-    onState: (state) => {
-      latest = state;
-    },
     ...options,
   };
   const { rerender, unmount } = render(<QuizStepPage {...props} />);
   return {
-    state: () => latest,
     update: (changed) => rerender(<QuizStepPage {...props} {...changed} />),
     unmount,
   };
@@ -351,7 +343,7 @@ describe("QuizStep result", () => {
 
   it("QS-failed keeps the last verdict until the press, then the result takes its place and focus, with no review", async () => {
     const answer = answered({ newest: FAILED_RECORD }, "q2", ["a"], false);
-    const step = renderStep({ initial: LAST_OPEN, checkQuestion: async () => answer });
+    renderStep({ initial: LAST_OPEN, checkQuestion: async () => answer });
     pick("Option A");
 
     await press(mainButton());
@@ -365,19 +357,16 @@ describe("QuizStep result", () => {
     expect(within(result).getByRole("heading", { level: 2 })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: HEADING_2 })).toBeNull();
     expect(screen.queryByText(/Explanation/)).toBeNull();
-    expect(step.state()?.quizState).toBe("open");
     expect(stepEndNext()).toHaveAttribute("href", PRACTICE.href);
   });
 
-  it("QS-passed publishes the passed state with the last answer and shows the review after the press", async () => {
+  it("QS-passed shows the result with its review after the last answer's press", async () => {
     const answer = answered({ newest: PASSED_RECORD, hasPassed: true }, "q2", ["b"], true);
-    const step = renderStep({ initial: LAST_OPEN, checkQuestion: async () => answer });
-    expect(step.state()?.quizState).toBe("open");
+    renderStep({ initial: LAST_OPEN, checkQuestion: async () => answer });
     pick("Option B");
 
     await press(mainButton());
 
-    expect(step.state()?.quizState).toBe("passed");
     await pressByName(quizVerdictLabel(true, true));
     const result = screen.getByRole("group", { name: PASSED_LINE });
     expect(result).toHaveAccessibleDescription(quizReviewBelowLine);
@@ -396,13 +385,10 @@ describe("QuizStep result", () => {
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(1);
   });
 
-  it("QS-retake keeps the quiz passed while a new attempt is open", () => {
-    const step = renderStep({
-      initial: ordinaryQuizOf({ answers: { q1: ["b"] }, hasPassed: true }),
-    });
+  it("QS-retake shows the open attempt of a quiz passed before", () => {
+    renderStep({ initial: ordinaryQuizOf({ answers: { q1: ["b"] }, hasPassed: true }) });
 
     expect(screen.getByRole("heading", { level: 2, name: HEADING_2 })).toBeInTheDocument();
-    expect(step.state()?.quizState).toBe("passed");
   });
 
   it("QS-new-props keeps the last verdict when a refresh brings a result and another attempt id", async () => {

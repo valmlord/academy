@@ -15,7 +15,6 @@ import { loadStepPage } from "@/lib/lesson-steps/load";
 import { nextStepTarget } from "@/lib/lesson-steps/next-step";
 import { hasStep } from "@/lib/lesson-steps/steps";
 import { restartDisabledReason } from "@/lib/quiz/restart-state";
-import { quizStateOf } from "@/lib/quiz/view";
 import { lessonStepPath } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
 import { checkQuizQuestion, readLessonQuiz, restartQuiz, sendQuizAnswers } from "../actions";
@@ -67,7 +66,6 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
   );
   return (
     <StepStateProvider
-      initialQuizState={initial === null ? null : quizStateOf(initial)}
       initialRestart={initial === null ? null : { disabledReason: restartDisabledReason(initial) }}
     >
       <StepFrame rail={{ courseId: tree.id, view: rail, controls }}>
