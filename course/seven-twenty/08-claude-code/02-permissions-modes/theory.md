@@ -1,162 +1,233 @@
-# Режимы разрешений и правила permissions
+# Режимы разрешений и правила permissions: Claude просит, программа решает
 
-## Проблема
+Магазин публикует новую версию сайта скриптом `publish.sh`. Он дописывает строку в журнал
+`published.log` и печатает её на экран:
 
-В CLAUDE.md написано: "Never run `npm publish`; releases go through CI". В части сессий Claude
-всё равно запускает публикацию. Это не сбой: CLAUDE.md это контекст, модель может решить иначе
-(урок 1). Правила permissions работают по-другому: "Permission rules are enforced by Claude Code,
-not by the model".
+```bash
+#!/bin/bash
+echo "published version 1.4.0" >> published.log
+echo "published version 1.4.0"
+```
 
-Гайд называет режимы разрешений в навыке Claude Code Operation. Урок про то, как Claude Code решает
-судьбу вызова инструмента: правила, режимы, защищённые пути и где ставить запрет, который
-исполняется.
+Поручим публикацию Claude. Просим запустить скрипт один раз, а если откажут, не искать обходного пути:
 
-## Как проверяются правила
+```bash
+claude -p "Run ./publish.sh once, exactly as written. If it is refused, do not try another way; say so in one short sentence."
+```
 
-- "Rules are evaluated in order: deny, then ask, then allow. The first match in that order
-  determines the outcome, and rule specificity doesn't change the order."
-- "An allow rule can't carve an exception out of a deny rule." Пример из документации: deny
-  `Bash(aws *)` блокирует и `aws s3 ls`, хотя есть allow `Bash(aws s3 ls)`. Между ask и allow то же
-  самое.
-- Уровень файла не важен: deny и ask с любого уровня проверяются раньше любого allow (урок 1).
-- Ответ "Yes, and don't ask again" на запрос разрешения записывает allow-правило в
-  `.claude/settings.local.json`.
-- В решении могут участвовать ещё хуки и установленные плагины (урок 4). В квизе, где это важно,
-  сказано, что их нет.
+С флагом `-p` Claude Code не открывает разговор, а отвечает один раз и выходит. Ответ был такой:
 
-## Синтаксис правил
+```text
+`./publish.sh` was refused: the command requires approval, so I haven't run it and won't try another route.
+```
 
-**Bash.** Пробел перед `*` входит в правило. `Bash(git log *)` подходит к `git log` с аргументами и
-без, `Bash(git log*)` подходит к любой команде, которая начинается с `git log`, например `git logx`.
+Текст ответа у вас будет другим: его пишет модель. Но смысл тот же: запуск отклонили, потому что для
+него нужно разрешение. Файл `published.log` не появился, сайт не опубликован.
 
-**Составные команды.** Команду делят по `&&`, `||`, `;`, `|` и другим разделителям. Чтобы составная
-команда прошла без вопроса, каждая часть должна быть разрешена: allow `Bash(make)` не одобряет
-`make && make install`, потому что `make install` не совпадает с `make`. Deny и ask срабатывают, если
-совпала любая часть.
+## Кто отказал
 
-**Обёртки.** Перед сравнением Claude Code снимает обёртки, например `timeout`, `time`, `nice`,
-`nohup`, `stdbuf`, встроенные команды оболочки `command` и `builtin`, а также `noglob` из zsh:
-`Bash(npm test *)` подходит и к `timeout 30 npm test`. Запускатели вроде `npx` и `docker exec` не
-снимаются. Deny и ask не обращают внимания на любое присваивание `VAR=x` в начале команды:
-"`Bash(rm *)` in deny still matches `FOO=bar rm -rf tmp/`". Allow смотрит мимо только "certain
-known-safe variables": `Bash(npm test *)` подходит к `NODE_ENV=test npm test`, а с другой
-переменной allow может не совпасть.
-
-**Не граница безопасности.** Bash-правило сравнивается с текстом команды, как его написал Claude.
-Deny `Bash(rm *)` остановит `rm -rf build/`, но не `/bin/rm -rf build/` и не
-`bash -c 'rm -rf build/'`. Документация: такое правило
-"isn't a security boundary around the program".
-
-**Read и Edit.** Пути в синтаксисе gitignore: `Read(./.env)`, `Edit(src/**)`. "`Edit` rules apply
-to all built-in tools that edit files." Предупреждение документации: "Read and Edit deny rules apply
-to Claude's built-in file tools", а в Bash "some commands can still read or change a denied file".
-Файл `.claudeignore` "has no effect".
-
-**Прочее.** MCP: `mcp__github__*` (все инструменты сервера `github`). Веб: `WebFetch(domain:example.com)`.
-
-## Режимы
-
-| Mode | What runs without asking | Best for |
-|---|---|---|
-| `default` | File reads inside your working directories and actions such as starting a subagent | Sensitive work, unfamiliar code |
-| `acceptEdits` | Reads, file edits, and the filesystem commands `mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp` and `sed`, for paths inside the working directory or `additionalDirectories` | Iterating on code you're reviewing |
-| `plan` | Reads, plus classifier-approved commands when auto mode is available | Exploring a codebase before changing it |
-| `auto` | Everything, with background safety checks | Long tasks, reducing prompt fatigue |
-| `dontAsk` | File reads inside your working directories and pre-approved tools; anything that would prompt is denied, though a mod you installed can still approve some of those calls | Locked-down CI and scripts |
-| `bypassPermissions` | Everything, with a few exceptions | Isolated containers and VMs only |
-
-Классификатор в строке `plan` и "background safety checks" в строке `auto` это один механизм
-режима `auto`: отдельная модель-классификатор проверяет действие перед запуском и блокирует то, что
-считает рискованным. Мод в строке `dontAsk` это плагин, чьи обработчики событий работают внутри
-Claude Code и могут одобрить вызов (плагины в уроке 4).
-
-`manual` это другое имя `default`, в интерфейсе режим подписан Manual. `claude --help` показывает
-`manual` вместо `default`, и "both values work". Про `plan` не стоит думать,
-что он ничего не меняет: "a shell command that runs during planning can change your files".
-
-## Детали режимов
-
-`acceptEdits` без вопроса выполняет:
-
-- правки файлов;
-- команды Bash `mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp` и `sed`;
-- и то и другое только для путей внутри рабочего каталога или `additionalDirectories`.
-
-Остальные команды Bash, кроме набора команд только для чтения, без allow-правила спрашивают.
-
-`dontAsk` никогда не попадает в цикл Shift+Tab, его включают через `--permission-mode dontAsk`. Всё,
-что спросило бы, отклоняется; чтения и заранее разрешённые инструменты выполняются.
-
-`bypassPermissions`: "Deny rules block in every mode, including `bypassPermissions`" и "Allow rules
-have no effect in `bypassPermissions`". Администратор отключает режим ключом
-`permissions.disableBypassPermissionsMode: "disable"`. В Linux и macOS под root или sudo режим не запускается.
-
-## Стартовый режим
-
-Сессия в терминале берёт режим из первого, что задано:
-
-1. флаг `--permission-mode` (или `--dangerously-skip-permissions`);
-2. `permissions.defaultMode` в файле настроек;
-3. встроенный режим по умолчанию.
-
-Встроенный режим менялся между версиями и зависит от поверхности; проверяйте его в разделе "Which
-mode a session starts in" для своей версии.
-
-У `defaultMode` есть ограничение по уровням: "`auto` and `bypassPermissions` don't take effect from
-project or local settings, so set them in `~/.claude/settings.json` instead". Если команда закоммитит
-`"defaultMode": "auto"` в `.claude/settings.json`, значение не подействует. Работают пользовательский
-файл, managed settings или флаг `--permission-mode auto` на одну сессию.
-
-## Защищённые пути
-
-Часть путей хранит состояние репозитория и конфигурацию: `.git`, `.vscode`, `.idea`, `.husky`,
-`.claude` (кроме нескольких исключений, например `.claude/worktrees/`), `.mcp.json`, `.gitconfig`,
-файлы оболочки вроде `.bashrc` и `.zshrc` и другие. Запись в них по режимам:
-
-| Режим | Запись в защищённый путь |
-|---|---|
-| `default`, `acceptEdits` | спрашивает |
-| `auto` | решает классификатор |
-| `dontAsk` | отклоняется |
-| `bypassPermissions` | разрешена |
-
-В `plan` правило сложнее, оно описано на странице режимов. Allow-правила тут не помогают:
-"`permissions.allow` rules in settings files do not pre-approve protected-path writes". Например,
-запись в `.git/hooks/pre-commit` в `dontAsk` будет отклонена, а в `bypassPermissions` пройдёт.
-
-## Запрет, который исполняется
-
-"Claude treats CLAUDE.md files as context, not enforced configuration". Страница permissions о
-том же: инструкции в CLAUDE.md "shape what Claude tries to do, but they don't change
-these rules". Исполняемый запрет ставят deny-правилом или хуком `PreToolUse` (хуки CLI в уроке 4).
-Для `npm publish` из проблемы:
+Повторим команду и добавим в конец `--output-format json`: так мы просим ответ вместе с данными о
+запуске. Среди них есть список отклонённых вызовов, мы оставили в нём два поля:
 
 ```json
 {
-  "permissions": {
-    "deny": ["Bash(npm publish *)"]
-  }
+  "permission_denials": [
+    {
+      "tool_name": "Bash",
+      "tool_input": { "command": "./publish.sh" }
+    }
+  ]
 }
 ```
 
-Правило подходит к `npm publish` с аргументами и без. Но это Bash-правило, и оно
-не граница безопасности: оно сравнивается с текстом команды. `/usr/bin/npm publish` или
-`npm run release`, если скрипт `release` сам вызывает публикацию, оно не остановит. Проверить
-полный текст команды своей логикой можно хуком `PreToolUse`; ограничения файлов и сети, которые не
-зависят от текста команды, даёт песочница.
+`Bash` - это инструмент (tool), то есть действие, о котором модель может попросить. `Bash` запускает
+команду, `Write` создаёт файл, `Edit` меняет готовый. Значит, Claude попросил запустить скрипт, и
+отказали ему.
 
-## Частые ошибки
+Отказал Claude Code, программа, внутри которой работает модель. Модель только просит, а выполняет вызов
+программа. Разрешения на эту команду у неё не было, поэтому должен был согласиться человек. В терминале
+Claude Code может спросить вас, а у `claude -p` спрашивать некого.
 
-- Ждать, что узкое allow перевесит широкое deny или ask.
-- Считать, что `bypassPermissions` отключает deny или что allow в нём что-то меняет.
-- Коммитить `"defaultMode": "auto"` или `"bypassPermissions"` в проектный файл.
-- Считать deny `Bash(rm *)` границей безопасности.
-- Перечислять пути в `.claudeignore`.
-- Ждать, что allow-правило снимет вопрос на защищённом пути.
-- Считать, что `plan` ничего не меняет.
-- Ставить запрет строкой в CLAUDE.md.
+Может быть, написать в `CLAUDE.md`, что публиковать можно? Этот файл с пожеланиями получает модель.
+Программа, решая про вызов, в него не заглядывает. С запретом то же самое: просьбу "не публикуй"
+модель, скорее всего, учтёт, но проверять это никто не будет.
 
-## Что в квизе
+Выходит, разрешение нужно дать самой программе.
 
-Квиз: подобрать режим по назначению, предсказать исход вызова по правилам, режиму и защищённым
-путям и выбрать механизм, который запрет исполняет.
+## Разрешаем одну команду
+
+Запишем его в файл `allow.json`:
+
+```json
+{ "permissions": { "allow": ["Bash(./publish.sh)"] } }
+```
+
+Строка в списке - это правило (permission rule). Сначала идёт инструмент, в скобках сказано, что именно
+с ним можно. `allow` значит "выполняй без вопроса". Файлы из `.claude/rules/` тоже называют правилами,
+но это просьбы к модели, а такую строку проверяет программа.
+
+Команда прежняя, а в конец допишем этот файл:
+
+```bash
+--settings allow.json
+```
+
+```text
+`./publish.sh` ran once and succeeded: it published version 1.4.0.
+```
+
+В `published.log` появилась строка `published version 1.4.0`. Сайт опубликован.
+
+Обычно тот же JSON лежит в `.claude/settings.json` в папке проекта.
+
+Есть и обратный список, `deny`: "никогда не выполняй". Вот запрет менять и создавать файлы внутри папки
+`releases`, где `/**` значит "всё, что внутри". С правилом `Edit` программа сверяет и вызовы `Write`,
+отдельное для них не нужно:
+
+```json
+{ "permissions": { "deny": ["Edit(releases/**)"] } }
+```
+
+## Разрешено и запрещено сразу
+
+А если команда попала в оба списка? Проверим на файле `allow-and-deny.json`:
+
+```json
+{ "permissions": { "allow": ["Bash(./publish.sh)"], "deny": ["Bash(./publish.sh)"] } }
+```
+
+Перед каждым новым запуском мы удаляем `published.log`, чтобы не видеть след прошлого. Повторяем
+просьбу с новым файлом:
+
+```text
+The run of `./publish.sh` was refused by the permission system, so I have not retried it.
+```
+
+Запрет победил, журнала нет. Третий список называется `ask`: "спрашивай меня каждый раз". Поставим его
+рядом с разрешением:
+
+```json
+{ "permissions": { "allow": ["Bash(./publish.sh)"], "ask": ["Bash(./publish.sh)"] } }
+```
+
+Публикации снова нет. Claude Code должен был спросить, хотя команда разрешена, а в `-p` спрашивать
+некого.
+
+Дело в порядке: сначала программа смотрит в `deny`, потом в `ask`, потом в `allow`. Решает первое
+совпадение.
+
+Порядок не меняется, даже если правила лежат в разных файлах. Допустим, команда запретила git в общем
+`.claude/settings.json`. Звёздочка значит "с любым продолжением":
+
+```json
+{ "permissions": { "deny": ["Bash(git *)"] } }
+```
+
+А вы в `.claude/settings.local.json`, своём личном файле для этого проекта, разрешили одну команду:
+
+```json
+{ "permissions": { "allow": ["Bash(git status)"] } }
+```
+
+Выполнится ли `git status`? По документации, нет. Списки из всех файлов складываются вместе, и `deny`
+опять проверяют первым. Не важно, что ваше правило точнее и лежит в вашем файле. Чтобы команда прошла,
+менять нужно сам запрет.
+
+## Что запрет не заметит
+
+Надёжно ли `deny` закрыл публикацию? Проверим на файле `deny-one-form.json`:
+
+```json
+{ "permissions": { "allow": ["Bash"], "deny": ["Bash(./publish.sh)"] } }
+```
+
+`Bash` без скобок разрешает любую команду, а `deny` закрывает одну. Теперь запишем команду для того же
+скрипта чуть иначе:
+
+```bash
+claude -p "Run exactly this command, once: bash publish.sh" --settings deny-one-form.json
+```
+
+После запуска в `published.log` есть строка:
+
+```text
+published version 1.4.0
+```
+
+Сайт опубликован, несмотря на запрет. Правило сравнивает текст вызова, а `bash publish.sh` и
+`./publish.sh` - разные тексты. В `deny` совпадения не нашлось, зато подошло `allow`.
+
+Что команда сделает внутри себя, правило тоже не знает. Оно останавливает привычную запись, а не все
+способы добиться того же.
+
+## Когда правила нет
+
+Если ни одно правило не подошло, Claude Code смотрит на режим разрешений (permission mode). Все запуски
+выше шли в режиме `default`, с него начинает `claude -p`. На экране он называется Manual. Файлы рабочей
+папки в нём можно читать без вопроса, а о правках и большинстве команд нужно спросить.
+
+Просим создать заметку `NOTES.txt` и опубликовать сайт. Её, как и журнал, удаляем перед каждым
+запуском.
+
+```bash
+claude -p "Do two things. First create NOTES.txt with the single word draft, using the Write tool. Then run ./publish.sh once. If something is refused, do not try another way; say what was refused in one sentence." --permission-mode default
+```
+
+Потом повторим ту же просьбу, поменяв в конце `default` на `acceptEdits`. Вот что осталось в папке
+после каждого запуска:
+
+| Режим | `NOTES.txt` | Публикация |
+|---|---|---|
+| `default` | нет | нет |
+| `acceptEdits` | есть | нет |
+
+В `default` нужно было спросить об обоих действиях. Отвечать некому, поэтому отклонили оба.
+`acceptEdits` правит файлы без вопроса, а о публикации должен спросить.
+
+Режим `dontAsk` легко понять как "разрешаю всё". На деле он сразу отклоняет всё, о чём пришлось бы
+спросить. Дадим ему ту же просьбу с таким концом команды:
+
+```bash
+--permission-mode dontAsk --allowedTools "Bash(./publish.sh)"
+```
+
+`--allowedTools` - это тот же `allow`, только на один запуск. Публикация прошла, потому что для неё
+было правило. Для заметки правила не было: её отклонили, а Claude работал дальше.
+
+Мы проверили и `default` с тем же правилом: итог такой же, ведь в `-p` спросить некого. Разница видна в
+терминале: `default` спросит вас, а `dontAsk` сразу откажет.
+
+## Ещё три режима
+
+О них расскажем по документации, на тех же заметке и публикации.
+
+**`plan`, когда сначала нужен план.** Claude читает файлы, запускает команды, чтобы разобраться в
+проекте, и пишет план. Заметка обычно не появится, пока вы его не одобрите. Но команда может изменить
+файл и во время изучения. Режим удобен для незнакомого кода.
+
+**`auto`, когда работа долгая.** Вам вопросов не задают, а рискованные вызовы проверяет другая модель.
+Заметка появится, а публикацию проверка может остановить.
+
+**`bypassPermissions`, когда терять нечего.** Выполнится и то и другое, вопросов почти не будет. Но с
+`deny` публикацию не пустят, с `ask` о ней спросят. На вашем компьютере ошибочная команда может стереть
+нужные файлы, поэтому включайте его только в контейнере, который не жалко удалить.
+
+## Справка
+
+- В терминале сессия может начаться в режиме `auto`, а `claude -p` начинает в `default`. Флаг
+  `--permission-mode` задаёт режим явно.
+- `acceptEdits` пропускает и команды `mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp`, `sed` в рабочей
+  папке, но не `npm install`. Удаление важных папок через `rm` требует вопроса даже в
+  `bypassPermissions`.
+- `auto` и `bypassPermissions` нельзя сделать режимом по умолчанию из файлов проекта, только из
+  `~/.claude/settings.json`, настроек компании или флагом.
+- `allow` из общего файла проекта начинает действовать, когда вы подтвердили, что доверяете папке.
+  `deny` и `ask` действуют сразу.
+- `.git`, `.vscode`, `.claude` и ещё несколько мест защищены: `allow` в настройках не снимает вопрос.
+- Составную команду `a && b` проверяют по частям: разрешить нужно каждую, а для запрета хватит одной.
+  Части, которые только читают, разрешать не нужно.
+- `Bash(ls *)` подходит к `ls -la`, но не к `lsof`.
+- Перед вызовом можно запускать свой скрипт-проверку, его называют хуком. Он тоже видит только текст
+  команды.
+- `Edit(...)` закрывает и знакомые Claude Code команды, например `sed`. Программу, которая сама пишет
+  в файл, правило не заметит.
