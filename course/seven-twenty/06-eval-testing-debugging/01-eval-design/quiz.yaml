@@ -1,187 +1,143 @@
 version: 1
 questions:
-  - id: ccd-success-criterion
+  - id: ccd-letters-criterion
     type: single
     prompt: |
-      A team is revising the prompt of a support-ticket summarizer. Its only success criterion
-      today reads: "Summaries should be good."
-
-      Which replacement is a defensible success criterion?
+      Помощник раскладывает письма по трём папкам, и его инструкцию поправили. Какой результат лучше
+      всего показывает, что на новых письмах новая версия точнее старой?
     options:
-      - { id: a, text: "No summary flagged as poor in a weekly spot check of 10 tickets by the team lead, for a month." }
-      - { id: b, text: "A mean rubric score of 4 of 5 or more on the 60 tickets the team used to tune the prompt." }
-      - { id: c, text: "A mean rubric score of 4 of 5 or more on 500 held-out real tickets, above today's baseline." }
-      - { id: d, text: "A model judge should prefer the new summaries to the old ones when it sees both together." }
+      - { id: a, text: "На 40 письмах, по которым правили инструкцию, верны 39, у старой версии 27" }
+      - { id: b, text: "На 40 письмах, которых не видели при правке, верны 38, старую не запускали" }
+      - { id: c, text: "На 40 письмах, которых не видели при правке, верны 38, у старой версии 27" }
+      - { id: d, text: "Двое коллег прочли по десять ответов обеих версий и предпочли новую" }
     correct: [c]
     explanation: |
-      Документация требует от критерия успеха свойств Specific, Measurable, Achievable,
-      Relevant; её хороший пример задаёт число (F1 не ниже 0.85), отложенный набор (10 000
-      постов) и сравнение с текущим baseline. Вариант c даёт всё это: порог по рубрике,
-      реальные тикеты, на которых промпт не подбирали, и сравнение с текущей версией.
-      Недельная проверка десяти тикетов глазами это та самая оценка на десятке примеров без
-      набора, грейдера и baseline, которую урок называет частой ошибкой. Порог на 60
-      тикетах, по которым подбирали промпт, не held-out: промпт уже подогнан под них,
-      результат завышен, и сравнения с baseline нет. Предпочтение судьи без набора, рубрики
-      и порога ничего не фиксирует.
-      Источник: Claude API Docs, Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
+      Нужны две вещи: письма, которых не видели при правке, и старая версия на тех же письмах. 39 из
+      40 выглядит лучше, но инструкцию правили как раз по этим письмам, поэтому оценка слишком
+      добрая. Если старую версию не запускали, сравнивать не с чем: вдруг у неё тоже 38. А мнение
+      двух коллег - это впечатление, верные папки никто не посчитал.
 
-  - id: ccd-code-vs-model-grader
+  - id: ccd-invitation-code-checks
     type: multiple
     prompt: |
-      An insurance-claims assistant is evaluated on several criteria. The team wants the
-      fastest and most reliable grader wherever that grader is good enough.
-
-      Which TWO checks should use code-based grading? Select TWO.
+      Помощник готовит приглашения на детский праздник. Он заполняет поля "дата" и "адрес" и пишет
+      текст для гостей. Какие две проверки можно поручить коду? Выберите два.
     options:
-      - { id: a, text: "The predicted claim category equals the category a human labeller assigned" }
-      - { id: b, text: "The free-text reply reaches the same approve or deny decision as the reference" }
-      - { id: c, text: "The claim summary stays faithful to the 40-page policy document it covers" }
-      - { id: d, text: "The JSON reply contains a `claim_id` field whose value is a non-empty string" }
+      - { id: a, text: "В поле \"дата\" стоит тот же день, что в карточке праздника" }
+      - { id: b, text: "Из текста ясно, приходить ребёнку одному или с родителями" }
+      - { id: c, text: "В тексте нет намёка на то, что гость должен принести подарок" }
+      - { id: d, text: "Текст приглашения не длиннее 500 знаков" }
     correct: [a, d]
     explanation: |
-      Грейдер в коде самый быстрый и надёжный, но "lacks nuance": он подходит там, где ответ
-      сверяется точно. Совпадение категории с человеческой разметкой это exact match, наличие
-      поля и его тип проверяются кодом. Решение "одобрить или отказать", записанное в свободном
-      тексте, только выглядит бинарным: поиск строки "approve" сработает и на "we cannot approve
-      this claim", а верный ответ, сказанный другими словами, не найдёт. Это нюанс, которого у
-      грейдера в коде нет. Верность длинному документу тоже требует суждения, поэтому в обоих
-      случаях нужен LLM-грейдер (проверенный по людям). Правило статьи
-      Anthropic: детерминированные грейдеры там, где возможно, LLM там, где нужно.
-      Источник: Claude API Docs, Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Дата стоит в отдельном поле, толковать там нечего: программа сравнит её с карточкой. Посчитать
+      знаки она тоже может сама. "Ясно ли, с кем приходить" - вопрос на "да" или "нет", но ответ
+      спрятан в свободном тексте, его нужно понять. С намёком на подарок так же: код найдёт только те
+      фразы, которые вы перечислили, а намекнуть можно как угодно. Эти две проверки отдают
+      модели-судье.
 
-  - id: ccd-judge-calibration
+  - id: ccd-lamp-set
     type: single
     prompt: |
-      A team builds an LLM judge that scores whether generated release notes are faithful to
-      the merged pull requests. The judge's scores will gate releases.
-
-      What should the team do before it relies on the judge?
+      Помощник включает и выключает лампу по просьбе. В наборе 30 просьб, записанных дома: "включи
+      свет", "погаси лампу", "сделай потемнее" и похожие. Половину записали в тишине, половину при
+      включённом телевизоре. Каждую просьбу проверяют пять раз и смотрят, горит ли лампа. Какую ошибку
+      помощника такой набор не заметит?
     options:
-      - { id: a, text: "Run the judge over 2,000 outputs and accept it if its scores stay stable from one run to the next run." }
-      - { id: b, text: "Have experts label a sample, grade the same sample with the judge, and revise until the two rarely disagree." }
-      - { id: c, text: "Have the judge attach a confidence value to each score and discard every score with low confidence." }
-      - { id: d, text: "Have a second model from another family grade the same sample, and revise until the two judges agree." }
+      - { id: a, text: "Включает лампу, когда просят выключить" }
+      - { id: b, text: "Включает лампу, когда о ней просто говорят" }
+      - { id: c, text: "Не выполняет просьбу, если шумит телевизор" }
+      - { id: d, text: "Через раз не выполняет одну и ту же просьбу" }
     correct: [b]
     explanation: |
-      Статья Anthropic: LLM-судью калибруют по экспертам, пока между человеческой и модельной
-      оценкой не останется мало расхождений; документация говорит то же короче: "Test to ensure
-      reliability first, then scale". Стабильность оценок между прогонами не говорит о
-      точности: судья может стабильно ошибаться. Самооценка уверенности ни с чем не сверяется,
-      поэтому тоже ничего не говорит о точности. Согласие двух моделей между собой тоже не
-      калибровка: обе могут ошибаться одинаково, а эталоном по статье служат оценки экспертов.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents; Claude API Docs, Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
+      Все 30 фраз - просьбы, после каждой с лампой нужно что-то сделать. Нет ни одной вроде "какая
+      красивая лампа", где правильно ничего не делать, поэтому лишнее включение набор не покажет.
+      Остальные ошибки он заметит: просьбы выключить в нём есть, записи с телевизором тоже, а если
+      помощник срабатывает через раз, это будет видно по пяти попыткам.
 
-  - id: ccd-judge-rubric
-    type: multiple
-    prompt: |
-      One LLM judge grades transcripts of a travel-booking agent on accuracy, policy compliance
-      and tone in a single call. Its grades often disagree with expert reviewers.
-
-      Which TWO changes make the judge more reliable? Select TWO.
-    options:
-      - { id: a, text: "Ask it for a free-form paragraph of feedback instead of a score" }
-      - { id: b, text: "Grade each dimension in its own isolated call with its own rubric" }
-      - { id: c, text: "Tell it to return \"Unknown\" when the transcript lacks the facts" }
-      - { id: d, text: "Have it write out its reasoning in the reply text before it gives a score" }
-    correct: [b, c]
-    explanation: |
-      Статья Anthropic: структурированная рубрика на каждое измерение и отдельный изолированный
-      судья на каждое лучше одного судьи на всё; судье дают выход "Unknown", когда данных не
-      хватает, чтобы он не выдумывал. Документация требует подробных рубрик и эмпирического
-      выхода ("correct"/"incorrect" или шкала 1-5): свободный абзац трудно оценивать быстро и
-      в масштабе. Рассуждать судья должен в thinking, а не в тексте ответа: промпт, который
-      требует вывести рассуждение в ответ, на текущих моделях может получить отказ с категорией
-      `reasoning_extraction`.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents; Claude API Docs, Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
-
-  - id: ccd-first-golden-set
+  - id: ccd-table-booking-result
     type: single
     prompt: |
-      A team of two maintains an internal coding agent that developers already use every day.
-      The team has no evals yet.
-
-      How should it start?
+      Помощник бронирует столики. Проверка ищет в его ответе слово "забронировано", и все 20 попыток
+      засчитаны. Но часть гостей приходит и не находит брони. Что проверять вместо этого?
     options:
-      - { id: a, text: "Have a model write 300 varied synthetic tasks, so the first suite covers more than the tracker." }
-      - { id: b, text: "Start with 200 or more tasks, since 20-50 give too wide an error margin to act on the results." }
-      - { id: c, text: "Use a public coding benchmark first; its tasks and graders are already calibrated and tested." }
-      - { id: d, text: "Take 20-50 tasks from real failures in its bug tracker, each one with a reference solution." }
+      - { id: a, text: "Обещан ли столик, по мнению модели-судьи" }
+      - { id: b, text: "Вызвал ли помощник функцию бронирования" }
+      - { id: c, text: "Названы ли в ответе время и номер стола" }
+      - { id: d, text: "Есть ли запись в книге брони ресторана" }
     correct: [d]
     explanation: |
-      Статья Anthropic: "20-50 simple tasks drawn from real failures is a great start"; задачи
-      берут из баг-трекера и очереди поддержки, а для каждой задачи полезно эталонное решение,
-      которое доказывает, что задача решаема и грейдеры настроены верно. В начале разработки
-      каждое изменение даёт заметный эффект, и по статье малой выборки для этого хватает, а
-      ожидание сотен задач откладывает eval ("Evals get harder to build the longer you wait").
-      Синтетические задачи не отражают реальные сбои этого агента, а публичный бенчмарк не
-      описывает его задачи.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Гостю нужна бронь, а не слова о ней, поэтому смотрим туда, где она должна появиться. Судья и
+      поиск времени со столом снова читают ответ помощника, а он может пообещать то, чего не сделал.
+      Вызов функции ближе к делу, но это только попытка: функция могла вернуть ошибку, и записи не
+      будет.
 
-  - id: ccd-balanced-eval
+  - id: ccd-greeting-judge-calibration
     type: multiple
     prompt: |
-      An HR chatbot should call its `lookup_policy` tool only when a question is about a
-      company policy, and answer small talk directly.
-
-      Which TWO properties should its eval have? Select TWO.
+      Модель-судья (LLM-as-judge) решает, тёплое ли вышло поздравление. По её оценкам будут выбирать
+      версию помощника. Какие два шага нужны до этого? Выберите два.
     options:
-      - { id: a, text: "It includes questions that need the lookup and questions that should not use it" }
-      - { id: b, text: "It takes its questions from `lookup_policy` call logs, weighted by how often users ask" }
-      - { id: c, text: "It grades whether every final answer is right, not the order of the tool calls" }
-      - { id: d, text: "It fails any run whose tool calls differ from the recorded reference trace" }
-    correct: [a, c]
+      - { id: a, text: "Запустить судью трижды и убедиться, что оценки повторяются" }
+      - { id: b, text: "Дать те же письма людям и прочесть все расхождения с судьёй" }
+      - { id: c, text: "Уточнить рубрику и снова сравнить судью с людьми" }
+      - { id: d, text: "Дать те же письма второй модели и дождаться согласия судей" }
+    correct: [b, c]
     explanation: |
-      Статья Anthropic: проверяйте и случаи, где поведение должно произойти, и случаи, где не
-      должно: "One-sided evals create one-sided optimization", и агент, которого мерили только
-      на нужных вызовах, начинает вызывать инструмент почти всегда. Вопросы из логов вызовов
-      `lookup_policy` снова дают только случаи, где инструмент вызывали. Там же: проверка точной
-      последовательности вызовов "too rigid" и даёт хрупкие тесты, лучше оценивать результат,
-      а не путь.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Судье верят после сверки с людьми, это и есть калибровка (calibration). Люди оценивают те же
+      поздравления, вы читаете, где и почему судья решил иначе, уточняете рубрику и сверяете снова.
+      Одинаковые оценки три раза подряд говорят только о том, что судья повторяет себя, ошибку он
+      повторит так же. Согласие второй модели тоже не доказательство: обе могут ошибаться одинаково.
 
-  - id: ccd-saturated-suite
+  - id: ccd-bicycle-rubric
     type: single
     prompt: |
-      A 40-task eval suite has passed at 100% for three months. The team now wants to measure
-      a new feature that the agent does not handle yet.
-
-      What should it do with its evals?
+      Модель-судья решает, понятно ли из объявления, в каком состоянии велосипед, и часто расходится с
+      людьми. Какая рубрика поможет?
     options:
-      - { id: a, text: "Keep the 40 tasks as a regression suite and build a new capability eval that starts low" }
-      - { id: b, text: "Add the new feature's tasks to the same 40 and track one combined pass rate for them all" }
-      - { id: c, text: "Keep the 40 tasks as a regression suite and add the new tasks to it, aiming at 100%" }
-      - { id: d, text: "Retire the 40 tasks, since a saturated suite costs run time and gives no further signal" }
+      - { id: a, text: "Понятно, если названы поломки или сказано, что их нет; иначе непонятно" }
+      - { id: b, text: "Оцени понятность по шкале от 1 до 10, где 10 - понятно полностью" }
+      - { id: c, text: "Оцени понятность строго, как опытный покупатель велосипедов" }
+      - { id: d, text: "Опиши в двух фразах, что из объявления понятно, а что осталось неясным" }
     correct: [a]
     explanation: |
-      Regression eval отвечает на вопрос "агент всё ещё делает то, что делал раньше?" и должен
-      держаться почти на 100%; capability eval для новой возможности начинается с низкого
-      процента. Eval на 100% "tracks regressions but provides no signal for improvement":
-      сигнала об улучшении нет, но защита от регрессий остаётся, и убрать набор значит её
-      потерять. Общий процент на старых и новых задачах прячет низкий старт новой возможности
-      за 40 пройденными задачами и смешивает два вопроса. Новые задачи не кладут сразу в
-      regression suite с целью 100%: capability eval для них начинается с низкого процента, а в
-      regression suite задачи "выпускаются", когда стабильно проходят.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Рубрика должна сказать, что считать понятным. Здесь это видно сразу: про поломки либо написано,
+      либо нет. Шкала от 1 до 10 этого не объясняет, и где проходит граница между 6 и 7, судья решит
+      сам. "Строго, как опытный покупатель" - тоже догадка: каждый представит своего покупателя. А две
+      фразы придётся снова кому-то читать, посчитать их нельзя.
 
-  - id: ccd-pass-hat-k
+  - id: ccd-expenses-shared-table
     type: single
     prompt: |
-      An agent's per-trial success rate on a task is 0.8, and trials are independent. The
-      product runs this same task three times for each customer, and the customer counts as
-      served only if all three runs succeed.
-
-      Which metric and value describe this requirement?
+      Помощник записывает траты в таблицу, а проверка ищет в ней нужные строки. Вчера из 20 трат
+      засчитаны 11, сегодня 17, хотя инструкцию, модель и набор не меняли. Сегодня засчитана и трата
+      "кофе, 3 евро". В таблице такая строка есть, но в записи сегодняшней попытки видно, что помощник
+      про кофе ничего не записывал. Что исправить в проверке?
     options:
-      - { id: a, text: "pass@3 of about 0.51, the chance that all three trials succeed" }
-      - { id: b, text: "pass^3 of about 0.51, the chance that all three trials succeed" }
-      - { id: c, text: "pass^3 of about 0.99, the chance that at least one trial succeeds" }
-      - { id: d, text: "pass@3 of about 0.99, the chance that at least one trial succeeds" }
-    correct: [b]
+      - { id: a, text: "Прогонять набор пять раз и брать среднее" }
+      - { id: b, text: "Запускать прогоны по одному, а не одновременно" }
+      - { id: c, text: "Начинать каждый прогон с пустой таблицы" }
+      - { id: d, text: "Искать трату в ответе помощника, а не в таблице" }
+    correct: [c]
     explanation: |
-      pass^k это вероятность, что успешны все k попыток: 0.8^3 = 0.512. pass@k это вероятность
-      хотя бы одного успеха: 1 - 0.2^3 = 0.992. Здесь нужен не один верный ответ из трёх, а все
-      три верных, то есть pass^3 около 0.51. Вариант a даёт верное число, но под именем pass@3,
-      которое означает "хотя бы одна"; вариант c путает наоборот. Вариант d описывает pass@3
-      верно, но продукту нужна стабильность каждый раз. Правило статьи: pass@k для
-      инструментов, где важен один успех, pass^k для агентов, где важна стабильность.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Сегодня помощник кофе не записывал, значит, строка осталась от прошлого прогона. Проверка нашла
+      её и засчитала чужую работу. Пока таблица не пустая, числу 17 верить нельзя. Среднее по пяти
+      прогонам посчитает те же старые строки. Если запускать прогоны по одному, строки тоже останутся.
+      А ответ помощника ещё не доказательство: он может написать "записал" и ничего не сделать.
+
+  - id: ccd-measures-zero
+    type: multiple
+    prompt: |
+      Помощник переводит меры в рецептах, например стаканы в граммы. Одна задача не засчитана ни разу
+      из 30, остальные проходят. С чего начать? Выберите два.
+    options:
+      - { id: a, text: "Прочесть записи нескольких попыток" }
+      - { id: b, text: "Дописать в инструкцию пример такой задачи" }
+      - { id: c, text: "Проверить, засчитывается ли заведомо верный ответ" }
+      - { id: d, text: "Взять модель сильнее и повторить 30 попыток" }
+    correct: [a, c]
+    explanation: |
+      Ноль на многих попытках чаще всего значит, что сломана сама задача или проверка. Записи покажут,
+      что отвечал помощник: возможно, он был прав. А если проверка не засчитывает и заведомо верный
+      ответ, чинить нужно её. Пример в инструкции и модель сильнее меняют помощника, хотя ещё не
+      известно, ошибся ли он. При неверном эталоне и они дадут ноль.
+      Источник: Anthropic, Demystifying evals for AI agents.

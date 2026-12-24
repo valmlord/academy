@@ -1,30 +1,26 @@
 id: ccd-eval-design
-title: "Дизайн eval: критерии успеха, грейдеры, LLM-судья, golden set, pass@k и pass^k"
+title: "Дизайн eval: как узнать, что помощник стал лучше"
 type: quiz
 outcomes:
-  - "Для заявленной цели качества выбирает измеримый критерий успеха, тип грейдера (код, LLM, человек) и состав golden set и проверяет, что сам eval исправен (чистое окружение на каждый прогон, 0% как сигнал сломанной задачи)."
-  - "Выбирает, как откалибровать LLM-судью по человеческой разметке и как построить его рубрику и промпт."
-  - "Различает capability и regression evals и выбирает метрику для вывода (pass@k или pass^k)."
-estimatedMinutes: 35
+  - "Для заявленной цели качества выбирает критерий, который можно проверить, вид проверяющего (код, модель-судья, человек) и состав набора примеров (golden set), а при странном результате находит поломку самой проверки."
+  - "Выбирает, как сверить модель-судью с оценками людей (калибровка) и какую рубрику ей дать."
+estimatedMinutes: 30
 status: ready
 prerequisites:
   - ccd-diagnosis-drill
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Evaluation Design"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Define success criteria and build evaluations (Specific, Measurable, Achievable, Relevant; code, human и LLM grading; советы для LLM-грейдера)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Define success criteria and build evaluations (свойства критерия, проверка кодом, людьми и моделью, рубрика, thinking у судьи)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
-    checkedAt: "2026-12-17"
-  - title: "Anthropic: Demystifying evals for AI agents (калибровка судьи по экспертам, 20-50 задач из реальных сбоев, capability и regression, 0% как сломанная задача, pass@k и pass^k)"
+    checkedAt: "2026-12-24"
+  - title: "Anthropic: Demystifying evals for AI agents (случаи, где действие нужно и где не нужно, сверка судьи с людьми, чистое окружение, записи попыток, 0% как знак сломанной задачи, pass@k и pass^k)"
     url: https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Refusals and fallback (HTTP 200, stop_details, reasoning_extraction, отказы как отдельный сигнал, серверный fallback в beta)"
-    url: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
 checks:
   - id: eval-design-quiz
-    title: "Квиз: критерии успеха, грейдеры, калибровка судьи, golden set, pass@k и pass^k"
+    title: "Квиз: правило, набор, проверяющий"
     kind: quiz
     file: quiz.yaml
     passScore: 0.75

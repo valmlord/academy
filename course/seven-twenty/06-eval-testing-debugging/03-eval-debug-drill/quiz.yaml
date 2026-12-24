@@ -8,45 +8,39 @@ questions:
 
       Which step decides whether B is really better?
     options:
-      - { id: a, text: "Ship B, since five runs of each prompt are enough to average out the run noise" }
-      - { id: b, text: "Ship B if an LLM judge also prefers B's outputs in a blind side-by-side review" }
+      - { id: a, text: "Run each prompt five more times on the same tasks and ship the one with the higher mean" }
+      - { id: b, text: "Ship B if its mean is higher in most of the five runs" }
       - { id: c, text: "Compare per-task B minus A differences and test their mean against its standard error" }
-      - { id: d, text: "Run an unpaired t-test on the 250 results per prompt, treating each run as independent" }
+      - { id: d, text: "Compare the two averages, counting the 250 results per prompt as 250 separate tasks" }
     correct: [c]
     explanation: |
-      Статья Anthropic о статистике eval: разница в 2 пункта на 50 задачах может быть шумом,
-      поэтому сравнивают не две средние, а парные разности на тех же вопросах и проверяют
-      среднюю разность против её стандартной ошибки (SE): парный анализ убирает разброс
-      сложности задач. Повторные прогоны уменьшают шум внутри задачи, но не делают разницу
-      значимой сами по себе. Непарный тест по 250 прогонам, где каждый прогон считается
-      независимым, теряет парность (обе версии решали одни и те же задачи) и не учитывает, что
-      пять прогонов одной задачи связаны: ошибка выходит заниженной. Предпочтение судьи ничего
-      не говорит о том, лучше ли B на этих задачах.
-      Источник: Anthropic, A statistical approach to model evaluations, https://www.anthropic.com/research/statistical-approach-to-model-evals; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Пункт про измерение: 2 процентных пункта на 50 задачах могут быть удачей. Обе версии решали одни
+      и те же задачи, поэтому смотрят на разницу по каждой задаче и сравнивают среднюю разницу с её
+      стандартной ошибкой. Ещё пять прогонов новых задач не дают, их по-прежнему 50. Перевес в
+      большинстве прогонов - это перевес на тех же задачах. А 250 результатов - это не 250 задач:
+      каждую из 50 спросили пять раз, и повторы новых задач не добавляют.
+      Источник: Anthropic, A statistical approach to model evaluations.
 
   - id: ccd-model-swap-regression
     type: single
     prompt: |
-      A team moves its agent to a newer model and keeps its prompts and request settings
-      unchanged. The regression suite drops from 98% to 90%.
+      A team tests its agent on a newer model. The prompt and request settings are unchanged, and
+      the new model is not in production yet. The regression suite drops from 98% to 90%.
 
-      What is the right reading and next step?
+      What should the team do next?
     options:
-      - { id: a, text: "Common after a swap; re-tune effort and model-specific prompt text against the suite" }
-      - { id: b, text: "Reuse the tuned effort value, since it carries over, and rewrite the prompt text" }
-      - { id: c, text: "Check the new model's public benchmarks to judge whether the drop matters" }
-      - { id: d, text: "The new model is weaker on these tasks; roll back and keep the regression suite as it is" }
+      - { id: a, text: "Review the prompt and settings for the new model, then rerun the suite" }
+      - { id: b, text: "Stay on the old model and record the new one as weaker at these tasks" }
+      - { id: c, text: "Rewrite the failing tasks to suit the new model, then rerun the suite" }
+      - { id: d, text: "Switch to the new model and record 90% as the new baseline of the suite" }
     correct: [a]
     explanation: |
-      Руководство по миграции велит заново прогнать подбор effort на своих eval, а не переносить
-      настройку от прежней модели, пересмотреть инструкции промпта, написанные под прежнюю
-      модель, и заново измерить стоимость и задержку. Статья Anthropic: автоматические eval
-      запускают на каждое изменение агента и каждую смену модели как первую линию защиты.
-      Настройки и промпты, подобранные под прежнюю модель, новой могут не подходить, поэтому
-      effort подбирают заново, а не переносят. Общие бенчмарки не измеряют задачи этого
-      агента. Откат читает падение как слабость новой модели, хотя она работает с промптом и
-      effort, подобранными под прежнюю; сначала их подбирают заново по тому же набору.
-      Источник: Claude API Docs, Claude Opus 5.6 migration guide, https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#recommended-changes-from-claude-opus-5-5; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Инструкцию и настройки подбирали под прежнюю модель. Поэтому сначала читают ошибки, поправляют
+      инструкцию и прогоняют тот же набор снова. Называть новую модель слабой рано: пока видно только,
+      что старая инструкция ей не подошла. Переписать упавшие задачи значит потерять сравнение. А если
+      принять 90% за норму, пропадут умения, которые раньше работали: в таком наборе должны проходить
+      почти все задачи.
+      Источник: Claude API, Claude Opus 5.6 migration guide; Anthropic, Demystifying evals for AI agents.
 
   - id: ccd-inconsistent-labels
     type: multiple
@@ -57,16 +51,16 @@ questions:
     options:
       - { id: a, text: "Use structured outputs and add few-shot examples of borderline tickets" }
       - { id: b, text: "Set `temperature` to 0 so that repeated runs return one and the same label" }
-      - { id: c, text: "Retry each request and keep the label once a second run agrees" }
+      - { id: c, text: "Send each request twice and keep only labels on which both runs agree" }
       - { id: d, text: "Measure consistency with repeated trials per input on a golden set, as pass^k" }
     correct: [a, d]
     explanation: |
-      Документация по согласованности вывода: формат фиксируют structured outputs, а примеры
-      "more effective than abstract instructions". Стабильность измеряют повторными попытками
-      на golden set (pass^k). В версии API `2026-10-21` параметра `temperature` нет, а по
-      глоссарию "Even with temperature set to 0, the results will not be fully deterministic".
-      Повтор до двух совпадений прячет нестабильность и не меняет её причину.
-      Источник: Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Glossary, https://platform.claude.com/docs/en/about-claude/glossary; Claude API Docs, Thinking configuration (Sampling parameters), https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Схема держит метки в заданном списке, а примеры показывают, как решать спорные заявки. Стало ли
+      ровнее, видно только по повторным попыткам, где засчитывают, если удачны все k. Ни одна настройка
+      разброс полностью не убирает: в версии API `2026-10-21` параметра `temperature` нет, а раньше и
+      ноль не делал ответы одинаковыми. Если оставлять только совпавшие метки, спорные заявки пропадут
+      из виду, а модель будет отвечать так же неровно.
+      Источник: Claude API, Increase output consistency, Glossary и Thinking configuration.
 
   - id: ccd-which-layer
     type: single
@@ -78,15 +72,15 @@ questions:
       - { id: a, text: "An answer contradicts a fact stated in the document supplied with the request" }
       - { id: b, text: "An ambiguous ticket gets a label valid in the schema but wrong for it" }
       - { id: c, text: "A fact from 40 turns back is lost, though each request has the full `messages` history" }
-      - { id: d, text: "A logged request carries no `tools` array, even though the service config defines three tools" }
+      - { id: d, text: "A logged request carries no `tools` array, though the service config defines tools" }
     correct: [d]
     explanation: |
-      Инструменты попадают к модели только через параметр `tools` запроса. Если в
-      залогированных запросах его нет, модель их просто не видит, и ошибка в коде, который
-      собирает запрос. Противоречие документу это галлюцинация, допустимая, но неверная метка
-      тоже относится к выводу модели. Потеря раннего факта при полной истории в запросе это
-      context rot, эффект на стороне модели: запрос в этих случаях собран правильно.
-      Источник: Claude API Docs, Create a Message, https://platform.claude.com/docs/en/api/messages/create; Claude API Docs, Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+      Запрос собирает ваш код. Если инструментов в запросе нет, модель о них не знает, и виновата
+      интеграция. В остальных случаях запрос собран верно, подвёл ответ модели. Документ был перед ней,
+      а она ему противоречит: это галлюцинация. Метка подходит под схему, но выбрана неверно: схема
+      следит за формой, а не за смыслом. История ушла целиком, но старый факт в ней потерялся: чем
+      длиннее запрос, тем хуже модель находит важное.
+      Источник: Claude API, Reduce hallucinations и Context windows.
 
   - id: ccd-midstream-refusal
     type: single
@@ -97,19 +91,17 @@ questions:
       What should the app do?
     options:
       - { id: a, text: "Keep the partial text on screen and send \"please continue\" as the next turn" }
-      - { id: b, text: "Discard the partial output and reset the context, or retry the request on another model" }
-      - { id: c, text: "Resend the identical request, since this kind of refusal tends to be transient" }
+      - { id: b, text: "Discard the partial text and remove the declined turn, or use another model" }
+      - { id: c, text: "Resend the identical request to the same model until a full answer arrives" }
       - { id: d, text: "Treat it as a dropped connection and reconnect the stream to resume output" }
     correct: [b]
     explanation: |
-      Отказ посреди потока: частичный вывод считается неполным и отбрасывается. Документация:
-      "While it stays in the history, later requests to the same model keep getting refusals",
-      как здесь, поэтому "On a refusal, replace the partial text with a message and remove the
-      declined turn from the history". Убрать этот ход или очистить историю и значит сбросить
-      контекст; другой путь - повтор на другой модели. Повтор того же запроса той же модели
-      обычно снова даёт отказ, а это не обрыв соединения: `stop_reason` пришёл в событии
-      `message_delta`.
-      Источник: Claude API Docs, Streaming refusals, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback; Claude API Docs, Refusal responses, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses#continuing-after-a-refusal
+      Отказ пришёл посреди ответа, поэтому написанное выбрасывают: это не готовый текст. Отклонённая
+      реплика осталась в истории, поэтому отказали и в следующий раз. Её убирают или спрашивают
+      другую модель. "Please continue" оставит в разговоре и обрывок, и саму реплику. На такой же запрос
+      та же модель обычно снова ответит отказом. А связь не обрывалась: `stop_reason` пришёл, и в нём
+      названа причина.
+      Источник: Claude API, Refusal responses и Streaming refusals.
 
   - id: ccd-trial-isolation
     type: multiple
@@ -121,38 +113,36 @@ questions:
     options:
       - { id: a, text: "Keep the shared directory, but run the trials one after another so that they cannot collide" }
       - { id: b, text: "Start every trial from a clean environment, with no files left over by earlier trials" }
-      - { id: c, text: "Read transcripts of passing and failing trials to check that the graders are right" }
+      - { id: c, text: "Read transcripts of passing and failing trials to see what the agent itself did" }
       - { id: d, text: "Run more trials per task and report the mean score once it settles" }
     correct: [b, c]
     explanation: |
-      Статья Anthropic: каждая попытка изолирована и начинается с чистого окружения; общее
-      состояние (оставшиеся файлы, кеш) даёт коррелированные сбои и может искусственно завышать
-      результат. Последовательный запуск не убирает файлы, оставленные прежними попытками, а
-      больше попыток не убирает общее состояние: коррелированные сбои не усредняются.
-      "You won't know if your graders are working well unless you read the transcripts": это
-      верно и для грейдеров в коде.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Здесь сломана сама мерка. Файлы прошлой попытки могут и помочь следующей, и помешать ей, поэтому
+      каждую начинают с чистого места. А записи попыток покажут, что сделал сам агент, и станет видно,
+      где балл поставили или сняли зря. Запуск по очереди не спасает: попытки не столкнутся, но файлы
+      останутся. Среднее по большему числу попыток в той же папке посчитает те же старые файлы.
+      Источник: Anthropic, Demystifying evals for AI agents.
 
-  - id: ccd-zero-pass-task
+  - id: ccd-saturated-suite
     type: single
     prompt: |
-      A new capability task scores 0% across 100 trials with a frontier model.
+      After a release, an agent passes 99% of its regression suite and 20% of a new eval for a
+      skill added last week.
 
-      What should the team do first?
+      How should the team read these results?
     options:
-      - { id: a, text: "Treat it as expected: capability evals start low, and 0% is a normal starting point" }
-      - { id: b, text: "Run 1,000 more trials to find out whether any single one of them passes" }
-      - { id: c, text: "Suspect a broken task or grader, so check the reference solution and transcripts" }
-      - { id: d, text: "Add partial credit to its grader so the score shows which steps the agent gets right" }
-    correct: [c]
+      - { id: a, text: "The agent as a whole now passes about 60% of its tasks" }
+      - { id: b, text: "The new eval is broken and has to be repaired before the next run" }
+      - { id: c, text: "The regression suite has done its job and can now be retired" }
+      - { id: d, text: "Older skills still hold, and the new skill has room to improve" }
+    correct: [d]
     explanation: |
-      Статья Anthropic: у frontier-моделей 0% на многих попытках (0% pass@100) "is most often a
-      signal of a broken task, not an incapable agent"; надо перепроверить постановку задачи и
-      грейдеры. Эталонное решение доказывает, что задача решаема и грейдеры настроены, а
-      транскрипты показывают, отклонил ли грейдер верное решение. Capability eval и правда
-      начинается с низкого процента, но 0% на сотне попыток это другой сигнал. Больше попыток
-      и частичный балл не проверяют, решаема ли задача вообще.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Это два разных вопроса. Старый набор сторожит то, что уже работало, и там почти 100%. Новый
+      проверяет свежее умение, и низкий старт для него нормален. Одно общее число, 60%, скрыло бы и то,
+      и другое. Сломанную проверку подозревают, когда на многих попытках выходит ноль, а здесь каждая
+      пятая удачна. Старый набор не выбрасывают: его прогоняют при каждом изменении, иначе потерю
+      умения никто не заметит.
+      Источник: Anthropic, Demystifying evals for AI agents.
 
   - id: ccd-overtriggering
     type: single
@@ -162,61 +152,57 @@ questions:
 
       What fixes the cause?
     options:
-      - { id: a, text: "Add should-not-search cases to the eval; say in the tool description when not to use it" }
-      - { id: b, text: "Add should-not-search cases to the eval; add a system prompt line that says when not to search" }
-      - { id: c, text: "Add a system prompt instruction explaining that greetings and small talk require no search" }
+      - { id: a, text: "Add a system prompt instruction explaining that greetings and small talk require no search" }
+      - { id: b, text: "Add more queries that need a search to the eval; say in the tool description when to use it" }
+      - { id: c, text: "Add should-not-search cases to the eval; say in the tool description when not to use it" }
       - { id: d, text: "Append \"do not search unless it is needed\" to each user message before the model sees it" }
-    correct: [a]
+    correct: [c]
     explanation: |
-      Статья Anthropic разбирает именно этот перекос: eval только на случаях, где поиск нужен,
-      даёт агента, который ищет почти всегда; нужны оба направления, undertriggering и
-      overtriggering. Описание инструмента должно говорить, когда его использовать и когда нет.
-      Для клиентского инструмента, который команда определила сама, когда его звать, говорит
-      его описание, а не строка в системном промпте: поэтому вариант b с верной половиной про
-      eval всё равно лечит симптом. Строка про приветствия в системном промпте и приписка к
-      каждому сообщению тоже лечат симптом.
-      Источник: Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents; Claude API Docs, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+      Причин две, и обе нужно убрать. В наборе нет случаев, где искать не надо, поэтому лишний поиск
+      никто не замечал. А в описании инструмента не сказано, когда он не нужен. Ещё больше запросов с
+      поиском - это тот же односторонний набор. Строка в системной инструкции и приписка к каждому
+      сообщению слабее, чем описание самого инструмента, и проверка после них так же ничего не увидит.
+      Источник: Anthropic, Demystifying evals for AI agents; Claude API, Define tools.
 
   - id: ccd-phi-eval
     type: multiple
     prompt: |
-      A feature removes patient identifiers from clinical notes before the notes are shared
-      with researchers.
+      A feature removes patient identifiers (protected health information, PHI) from clinical
+      notes before the notes are shared with researchers. Doctors write the notes as free text, so
+      the same patient may appear as a full name, a nickname or "the baker's wife from room 4".
 
       Which TWO choices belong in a scalable eval for it? Select TWO.
     options:
       - { id: a, text: "Human review of each output in each release, used as the main grader" }
-      - { id: b, text: "Binary LLM grader for PHI, calibrated against a set of labels from human reviewers" }
-      - { id: c, text: "Regex grading that checks notes for names, dates and record numbers as PHI" }
-      - { id: d, text: "Edge cases such as notes with no PHI at all, and record numbers in odd formats" }
+      - { id: b, text: "Binary LLM grader for PHI, calibrated against labels from human reviewers" }
+      - { id: c, text: "Regex grader for PHI, built from a list of name, date and number patterns" }
+      - { id: d, text: "Test set with hard notes as well as notes that have no PHI to remove" }
     correct: [b, d]
     explanation: |
-      В документации для privacy preservation приведена бинарная LLM-классификация "содержит ли
-      ответ PHI": она замечает неявные формы, которые пропустит правило в коде. Статья Anthropic
-      требует калибровать такого судью по людям. Набор включает edge cases и случаи, где
-      поведение не должно сработать (заметки без PHI). Ручная проверка каждого вывода "slow and
-      expensive. Avoid if possible" и не масштабируется, а regex по именам, датам и номерам и
-      есть то правило в коде, которое пропускает неявные формы.
-      Источник: Claude API Docs, Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Узнать пациента можно и по фразе "жена пекаря из четвёртой палаты". Регулярные выражения найдут
+      только те формы, которые вы перечислили, а такую вряд ли кто-то внесёт в список. Здесь нужно
+      суждение, поэтому спрашивают модель-судью, но сначала сверяют её с людьми. В набор берут трудные
+      заметки и такие, где убирать нечего, иначе не заметить, что функция стирает лишнее. Читать каждый
+      результат люди не успеют, им оставляют выборку.
+      Источник: Claude API, Define success criteria; Anthropic, Demystifying evals for AI agents.
 
-  - id: ccd-refusal-vs-schema
+  - id: ccd-pass-hat-k
     type: single
     prompt: |
-      Structured outputs are on. A reply fails schema validation, and its `stop_reason` is
-      `refusal`.
+      An agent's per-trial success rate on a task is 0.8, and trials are independent. The
+      product runs this same task three times for each customer, and the customer counts as
+      served only if all three runs succeed.
 
-      What is the cause, and what is the fix?
+      Which metric and value describe this requirement?
     options:
-      - { id: a, text: "The schema uses an unsupported keyword; simplify the schema so that the API accepts it" }
-      - { id: b, text: "A refusal; enable `strict: true` so the schema takes precedence over the refusal" }
-      - { id: c, text: "A refusal; handle it in the app, as refusals take precedence over the schema" }
-      - { id: d, text: "A refusal; resend the same request, as another reply may pass the schema" }
-    correct: [c]
+      - { id: a, text: "pass@3 of about 0.51, the chance that all three trials succeed" }
+      - { id: b, text: "pass^3 of about 0.51, the chance that all three trials succeed" }
+      - { id: c, text: "pass^3 of about 0.99, the chance that at least one trial succeeds" }
+      - { id: d, text: "pass@3 of about 0.99, the chance that at least one trial succeeds" }
+    correct: [b]
     explanation: |
-      Troubleshooting structured outputs: при отказе ответ приходит с HTTP 200 и `stop_reason:
-      "refusal"`, и "the refusal message takes precedence over schema constraints". Схема тут ни при чём,
-      ветку отказа обрабатывает код по `stop_reason`. Схему с неподдерживаемыми возможностями
-      API отклоняет ошибкой 400 при запросе, а не ответом 200. `strict: true` относится к входу
-      инструментов и отказ не отменяет: отказ важнее схемы в любом режиме. Повтор того же
-      запроса той же модели обычно снова получает отказ.
-      Источник: Claude API Docs, Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+      Клиенту нужны все три удачи, это pass^3: 0,8 x 0,8 x 0,8 = 0,512. Число 0,51 под именем pass@3
+      названо неверно: pass@k значит "хватит одной удачи из k". Число 0,99 под именем pass^3 -
+      та же путаница наоборот. А pass@3 около 0,99 посчитан правильно, 1 - 0,2 x 0,2 x 0,2 = 0,992, но
+      отвечает на другой вопрос: одной удачи этому клиенту мало.
+      Источник: Anthropic, Demystifying evals for AI agents.
