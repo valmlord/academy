@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { rmSync } from "node:fs";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
@@ -8,8 +9,14 @@ import {
   courseErrorTitle,
   lessonRegionHeading,
   lessonTabsLabel,
+  lessonTextErrorTitle,
+  moduleNavigationLabel,
+  openCourseLabel,
+  railProgressLabel,
+  stepLinkLabels,
   stepTitle,
   taskTabLabel,
+  theoryRowNote,
 } from "@/lib/copy";
 import { FIRST_RUN_PROGRESS, findLesson } from "@/lib/course/view";
 import { requireSession } from "@/lib/session";
@@ -24,6 +31,7 @@ import { FakeMatchMedia, RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import type { AttemptSpec } from "@/test/progress-facts";
 import { useStoredProgress } from "@/test/progress-server-fake";
+import { railTexts } from "@/test/rail-texts";
 import PracticePage from "./page";
 
 // The practice step page over the fixture root: second-lesson has theory, quiz and practice, a
@@ -145,6 +153,9 @@ describe("the practice step page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       stepTitle("practice", "Second lesson"),
     );
+    for (const link of screen.getAllByRole("link", { name: openCourseLabel })) {
+      expect(link).toHaveAttribute("data-variant", "default");
+    }
     expect(screen.getByRole("region", { name: "environment stand-in" })).toBeInTheDocument();
     expect(vi.mocked(EnvironmentRegion).mock.calls[0]?.[0]).toMatchObject({
       gatePath: PRACTICE_PATH,
@@ -152,6 +163,32 @@ describe("the practice step page", () => {
     expect(vi.mocked(CheckBarSlot).mock.lastCall?.[0].quizHref).toBe(QUIZ_PATH);
     expect(document.querySelectorAll("main")).toHaveLength(1);
     expect(document.querySelector("main")).not.toHaveAttribute("data-region");
+  });
+
+  it("draws the rail's controls in one order, in the row above the workspace and in the rail", async () => {
+    await renderPractice();
+
+    const inOrder = [
+      openCourseLabel,
+      `${moduleNavigationLabel} ${stepLinkLabels.practice}`,
+      `${railProgressLabel} 0 / 1`,
+      `${stepLinkLabels.theory} ${theoryRowNote}`,
+    ].join("");
+    expect(railTexts()).toEqual({ header: inOrder, rail: inOrder });
+  });
+
+  it("works without theory.md, and only the theory dialog shows the error", async () => {
+    rmSync(fixture.path(`${FIXTURE_COURSE_ID}/00-basics/02-second/theory.md`));
+
+    await renderPractice();
+
+    expect(screen.getByText("task text")).toBeInTheDocument();
+    const [theoryRow] = screen.getAllByRole("button", { name: new RegExp(theoryRowNote) });
+    if (theoryRow === undefined) throw new Error("no theory row on the practice step");
+    fireEvent.click(theoryRow);
+    expect(
+      within(screen.getByRole("dialog")).getByRole("heading", { name: lessonTextErrorTitle }),
+    ).toBeInTheDocument();
   });
 
   it("opens on the checks tab and returns to sign-in with the tab and attempt it accepts", async () => {

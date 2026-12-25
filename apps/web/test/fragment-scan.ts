@@ -6,7 +6,7 @@ import { CopyButton } from "@/components/markdown/copy-button";
 import { sectionsOf } from "@/components/markdown/headings";
 import { LessonMarkdown } from "@/components/markdown/lesson-markdown";
 import { ScrollableCode } from "@/components/markdown/scrollable-code";
-import { durationLabel, nextLessonTitle, stepTitle } from "@/lib/copy";
+import { nextLessonTitle, stepTitle } from "@/lib/copy";
 import type { ListedCourseRead } from "@/lib/course/courses";
 import { courseElementId } from "@/lib/course/element-id";
 import { nodeCourseFs } from "@/lib/course/node-fs";
@@ -193,28 +193,27 @@ function catalogPageStrings(courseId: string, modules: readonly ModuleView[]): s
   ];
 }
 
-// The rail rows of the lesson's module, each a title and its bare URL. Marks and statuses are fixed
-// copy, so first-run progress and no check state give the same learner strings as any other read.
+// The rail view with its module dialog. Marks and statuses are fixed copy, so first-run progress and no marks give the
+// same learner strings as any other read.
 function railStrings(tree: CourseTree, lessonId: string): string[] {
   const rail = toStepRailView({
     tree,
     lessonId,
     step: "theory",
     progress: FIRST_RUN_PROGRESS,
-    checkState: null,
+    marks: NO_MARKS,
+    closedExamDirs: new Set(),
   });
-  return rail.lessons.flatMap((row) => [`${row.number}. ${row.title}`, row.href]);
+  return [...servedStrings(rail), ...dialogLinks(tree.id, [rail.module])];
 }
 
 function lessonPageStrings(tree: CourseTree, lesson: LessonView, steps: StepSet): string[] {
   return [
     catalogPath(lesson.courseId),
     moduleAnchorPath(lesson.courseId, lesson.module.id),
-    durationLabel(lesson.estimatedMinutes),
-    // The theory step's h1 and `<title>`, its URL and the lesson crumb's bare URL.
+    // The theory step's h1 and `<title>`, its URL.
     stepTitle("theory", lesson.title),
     lessonStepPath(lesson.courseId, lesson.id, "theory"),
-    lessonPath(lesson.courseId, lesson.id),
     // The quiz step's h1, `<title>` and URL.
     ...(hasStep(steps, "quiz")
       ? [stepTitle("quiz", lesson.title), lessonStepPath(lesson.courseId, lesson.id, "quiz")]

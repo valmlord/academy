@@ -11,12 +11,7 @@ import type {
 import type { LessonQuizData } from "./read";
 import type { QuizRestartResult } from "./restart";
 import type { QuizSendResult } from "./send";
-import type {
-  QuizViewQuestion as QuestionData,
-  QuizReviewItem,
-  QuizState,
-  QuizViewData,
-} from "./view-data";
+import type { QuizViewQuestion as QuestionData, QuizReviewItem, QuizViewData } from "./view-data";
 
 // What the quiz page renders: QuizViewData or OrdinaryQuizViewData with every Markdown string rendered on
 // the server. They are its only inputs, so nothing here can reach a key or explanation the data does not
@@ -66,12 +61,6 @@ export interface OrdinaryQuizView
 export type LessonQuizView =
   | { mode: "exam"; view: QuizView }
   | { mode: "ordinary"; view: OrdinaryQuizView };
-
-/** The quiz state the rail shows: an ordinary quiz stays passed whatever later attempts end in. */
-export function quizStateOf(quiz: LessonQuizView): QuizState {
-  if (quiz.mode === "exam") return quiz.view.state;
-  return quiz.view.hasPassed ? "passed" : "open";
-}
 
 /** checkQuizQuestion's answer to the browser: QuestionCheckResult with the view and the verdict rendered. */
 export type QuestionAnswer =

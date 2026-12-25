@@ -1,10 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { vi } from "vitest";
-import {
-  type StepState,
-  StepStateProvider,
-  useStepState,
-} from "@/components/lesson-steps/step-state-context";
+import { StepStateProvider } from "@/components/lesson-steps/step-state-context";
 import { type LessonQuiz, QuizStep } from "@/components/quiz/quiz-step";
 import { RestartQuizRow } from "@/components/quiz/restart-quiz-row";
 import type {
@@ -18,7 +14,7 @@ import type { LessonOutcome } from "@/lib/progress/rules";
 import { type QuizAnswers, type QuizCheck, quizHashOf } from "@/lib/quiz/grade";
 import { ordinaryQuizViewData, type StoredQuizRecord } from "@/lib/quiz/ordinary-view-data";
 import { restartDisabledReason } from "@/lib/quiz/restart-state";
-import { type LessonQuizView, quizStateOf, toOrdinaryQuizView } from "@/lib/quiz/view";
+import { type LessonQuizView, toOrdinaryQuizView } from "@/lib/quiz/view";
 import { quizCheckOf, quizOf } from "./quiz-fixtures";
 
 // The quiz page's client part as quiz/page.tsx puts it together: the step state, "Пройти заново" in its
@@ -86,12 +82,6 @@ export interface QuizStepPageProps {
   read?: ReadLessonQuiz;
   task?: ReactNode | null;
   lessonOutcome?: LessonOutcome | null;
-  onState?: (state: StepState | null) => void;
-}
-
-function StateProbe({ onState }: { onState: (state: StepState | null) => void }): null {
-  onState(useStepState());
-  return null;
 }
 
 export function QuizStepPage({
@@ -103,7 +93,6 @@ export function QuizStepPage({
   read = vi.fn<ReadLessonQuiz>(async () => initial),
   task = null,
   lessonOutcome = "not-started",
-  onState = () => undefined,
 }: QuizStepPageProps): ReactElement {
   const quiz: LessonQuiz = {
     courseId: "c",
@@ -117,10 +106,8 @@ export function QuizStepPage({
   };
   return (
     <StepStateProvider
-      initialQuizState={initial === null ? null : quizStateOf(initial)}
       initialRestart={initial === null ? null : { disabledReason: restartDisabledReason(initial) }}
     >
-      <StateProbe onState={onState} />
       <main>
         <h1 id={STEP_TITLE_ID} tabIndex={-1}>
           Step title

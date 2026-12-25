@@ -6,7 +6,9 @@ import {
   lessonTabsLabel,
 } from "../lib/copy";
 import { IDLE_CLEARED_EVENT, IDLE_WARNING_EVENT } from "../lib/environment/idle";
+import { openRailModuleDialog } from "./module-dialog";
 import { actionsTrigger, resizeFrames } from "./terminal-page";
+import { openTheoryDialog } from "./theory-dialog";
 
 // The rule that the terminal's box changes only when the learner sees it change: each new size reaches the shell and
 // counts as activity for the idle stop (ADR-0011 item 8). Not a spec file itself.
@@ -93,7 +95,7 @@ function pageScrollRoom(page: Page): Promise<number> {
  * "Инструкция" and the bottom panel shown and no size sent for a while; leaves the page at STACKED_SIZE with the bottom
  * panel shown.
  */
-export async function hidingViolations(page: Page): Promise<string[]> {
+export async function hidingViolations(page: Page, lessonTitle: string): Promise<string[]> {
   const violations: string[] = [];
   const step = async (name: string, act: () => Promise<void>): Promise<void> => {
     const before = resizeFrames(page).length;
@@ -125,6 +127,18 @@ export async function hidingViolations(page: Page): Promise<string[]> {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
   });
+  const rowDialogs = {
+    "module-dialog": () => openRailModuleDialog(page),
+    "theory-dialog": () => openTheoryDialog(page, lessonTitle),
+  };
+  for (const [name, open] of Object.entries(rowDialogs)) {
+    await step(name, async () => {
+      const dialog = await open();
+      await page.waitForTimeout(QUIET_MS);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    });
+  }
 
   await page.setViewportSize(STACKED_SIZE);
   await waitForQuietTerminal(page);

@@ -19,7 +19,7 @@ export interface HeldRefresh {
 
 // The refresh's RSC fetch of `path`; a document load, a script or a POST server action is not it, and a Link
 // prefetch of the path is not it either (next-router-prefetch set).
-function isRefreshOf(request: Request, path: string): boolean {
+export function isRefreshOf(request: Request, path: string): boolean {
   return (
     new URL(request.url()).pathname === path &&
     request.method() === "GET" &&

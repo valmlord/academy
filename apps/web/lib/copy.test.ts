@@ -15,14 +15,13 @@ import {
   historyErrorHeading,
   historyHeading,
   historyRemovedCheckNote,
-  InvalidLessonCountError,
   lastAttemptChecksNote,
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   mentorRemarksEmptyText,
   mentorRemarksErrorText,
   mentorRemarksHeading,
-  moduleUncountedLessonsNote,
+  moduleNavigationLabel,
   openQuizLabel,
   quizCheckErrorText,
   quizCheckingLabel,
@@ -38,11 +37,15 @@ import {
   quizRetryLabel,
   quizRulesLessonSentence,
   quizVerdictLabel,
+  railProgressLabel,
   runnerErrorChecksNote,
   signInAgainFirstReason,
   stepLinkLabels,
   stepTitle,
+  tableOfContentsHeading,
   taskBlockLabel,
+  theoryPageLinkLabel,
+  theoryRowNote,
 } from "./copy";
 
 // The expected strings are the examples of design/flows/checks.md "Check bar status line".
@@ -273,6 +276,19 @@ describe("dashboard mentor remarks copy", () => {
   });
 });
 
+// The expected strings are the "rail" rows of design/pages/lesson-{theory,quiz,practice}/acceptance.md "Copy".
+describe("rail copy", () => {
+  it.each([
+    { text: moduleNavigationLabel, row: "Навигация по модулю" },
+    { text: railProgressLabel, row: "Завершено" },
+    { text: theoryRowNote, row: "Освежить, если забылось" },
+    { text: theoryPageLinkLabel, row: "Открыть страницу теории" },
+    { text: tableOfContentsHeading, row: "Содержание урока" },
+  ])("reads $row", ({ text, row }) => {
+    expect(text).toBe(row);
+  });
+});
+
 describe("step titles", () => {
   it.each(["theory", "quiz", "practice"] as const)(
     "names the %s step by its link label before the lesson title",
@@ -280,32 +296,4 @@ describe("step titles", () => {
       expect(stepTitle(step, "Hooks")).toBe(`${stepLinkLabels[step]}: Hooks`);
     },
   );
-});
-
-describe("moduleUncountedLessonsNote", () => {
-  const SINGULAR = "поэтому он не входит в прогресс модуля";
-  const PLURAL = "поэтому они не входят в прогресс модуля";
-
-  it.each<[number, string, string]>([
-    [1, "1 урок", SINGULAR],
-    [2, "2 урока", PLURAL],
-    [4, "4 урока", PLURAL],
-    [5, "5 уроков", PLURAL],
-    [11, "11 уроков", PLURAL],
-    [12, "12 уроков", PLURAL],
-    [14, "14 уроков", PLURAL],
-    [21, "21 урок", PLURAL],
-    [22, "22 урока", PLURAL],
-    [25, "25 уроков", PLURAL],
-    [101, "101 урок", PLURAL],
-    [111, "111 уроков", PLURAL],
-  ])("names %i lessons by the Russian plural rule", (count, lessons, tail) => {
-    expect(moduleUncountedLessonsNote(count)).toBe(
-      `Платформа пока не проверяет ${lessons}, ${tail}`,
-    );
-  });
-
-  it.each([0, -1, 1.5])("refuses a count of %d, for which no caption is shown", (count) => {
-    expect(() => moduleUncountedLessonsNote(count)).toThrow(InvalidLessonCountError);
-  });
 });

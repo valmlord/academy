@@ -1,8 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  moduleProgressLabel,
-  moduleUncountedLessonsNote,
   noCountedLessonsInCourseMessage,
   noPassedLessonsMessage,
   noReadyLessonsMessage,
@@ -10,9 +8,8 @@ import {
   progressUnavailableTitle,
   progressValueText,
 } from "@/lib/copy";
-import type { CourseLineView, ModuleLineView } from "@/lib/course/view";
+import type { CourseLineView } from "@/lib/course/view";
 import { CourseLine } from "./course-line";
-import { ModuleLine } from "./module-line";
 
 afterEach(cleanup);
 
@@ -41,22 +38,6 @@ describe("CourseLine", () => {
     const { container } = render(<CourseLine id={LINE_ID} line={line} />);
 
     expect(container).toHaveTextContent(text, { normalizeWhitespace: true });
-    expect(screen.queryByRole("progressbar")).toBeNull();
-  });
-});
-
-describe("ModuleLine", () => {
-  it.each<[ModuleLineView, string[]]>([
-    [{ kind: "count", passed: 1, total: 3, uncounted: 0 }, [moduleProgressLabel(1, 3)]],
-    [
-      { kind: "count", passed: 0, total: 2, uncounted: 2 },
-      [moduleProgressLabel(0, 2), moduleUncountedLessonsNote(2)],
-    ],
-    [{ kind: "uncounted", uncounted: 1 }, [moduleUncountedLessonsNote(1)]],
-  ])("shows the lines of %o and exposes no progressbar", (line, texts) => {
-    const { container } = render(<ModuleLine line={line} />);
-
-    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual(texts);
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });

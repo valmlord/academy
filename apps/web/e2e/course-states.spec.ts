@@ -2,12 +2,20 @@ import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { expect, type Page, test } from "@playwright/test";
-import { homeTitle, myCoursesTitle, retryLabel, rootErrorTitle } from "../lib/copy";
+import {
+  homeTitle,
+  lessonTextErrorTitle,
+  myCoursesTitle,
+  retryLabel,
+  rootErrorTitle,
+} from "../lib/copy";
+import { findLesson } from "../lib/course/view";
 import { type CourseStage, createCourseStage } from "../lib/course-stage";
-import { catalogPath, MY_COURSES_PATH } from "../lib/routes";
+import { hasStep } from "../lib/lesson-steps/steps";
+import { catalogPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { COURSE_DIR, type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
-import { repoCourse } from "./course";
+import { repoCourse, repoLessons } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectNoHorizontalScroll, sidebar } from "./frame";
@@ -18,12 +26,13 @@ import {
   PREFETCH_SETTLE_MS,
   watchRequests,
 } from "./request-watch";
+import { openTheoryDialog } from "./theory-dialog";
 
 // The course read errors and their retries on the stack's own course root (#222, #525): the dashboard's root error
 // (ES2) with the frame's two fixed places, and one retry per page that loads after the error (dashboard AC8, my
 // courses AC5, catalog AC7). Each test stages its state inside the stack's web container with `docker exec -u 0`
 // through lib/course-stage.ts and undoes it after, so it has the same gate as course-unreadable.spec.ts: the switch,
-// the destructive decision and E2E_COMPOSE_PROJECT.
+// the destructive decision and E2E_COMPOSE_PROJECT. The theory dialog's retry (#794) reads one lesson's theory.md so.
 
 test.skip(
   !isSwitchOn("E2E_COURSE_UNREADABLE"),
@@ -142,6 +151,29 @@ test("E-R3 a catalog retry that loads focuses the course h1 (catalog AC8)", asyn
 
   await expect(page.locator("#course-title")).toBeFocused();
   await expect(page.locator("#course-title")).toHaveText(course.title);
+});
+
+test("E-R4 a retry in the theory dialog of the quiz step that loads the text focuses it in the open dialog (#794)", async ({
+  page,
+}) => {
+  const lesson = (await repoLessons()).find(
+    ({ view, steps }) => view.courseId === course.id && hasStep(steps, "quiz"),
+  )?.view;
+  const lessonDir = lesson === undefined ? undefined : findLesson(course, lesson.id)?.node.dir;
+  if (lesson === undefined || lessonDir === undefined) {
+    throw new Error(`${course.id} needs a visible lesson with a quiz`);
+  }
+  const theoryFile = `${COURSE_DIR}/${lessonDir}/theory.md`;
+  await staged().chmod(theoryFile, "a-r");
+  await page.goto(lessonStepPath(course.id, lesson.id, "quiz"));
+  const dialog = await openTheoryDialog(page, lesson.title);
+  await expect(dialog.getByRole("heading", { name: lessonTextErrorTitle })).toBeVisible();
+  await staged().restoreMode(theoryFile);
+
+  await dialog.getByRole("button", { name: retryLabel, exact: true }).click();
+
+  await expect(dialog.locator("#theory-text")).toBeFocused();
+  await expect(dialog.locator("#theory-text .prose")).toBeVisible();
 });
 
 // #646: router.refresh() after the retry prefetches the links in view again (Next 16.4.5 refresh-reducer.js and

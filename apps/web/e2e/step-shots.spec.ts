@@ -6,8 +6,6 @@ import { eq } from "drizzle-orm";
 import {
   environmentCreatingStatus,
   environmentStartingStatus,
-  lessonInProgressLabel,
-  moduleNavigationLabel,
   openCourseLabel,
   prerequisiteNotePrefix,
   quizCheckErrorText,
@@ -23,7 +21,6 @@ import {
   quizScoreLine,
   quizSummaryHeading,
   quizToSummaryLabel,
-  railLessonStatusText,
   signInAgainFirstReason,
   stepNextLabel,
   stepTitle,
@@ -35,12 +32,7 @@ import { findLesson } from "../lib/course/view";
 import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E, isSwitchOn } from "../playwright.config";
 import { type ActionHold, holdPressedAction, holdServerActions } from "./action-hold";
-import {
-  ACTION_TIMEOUT_MS,
-  CHECK_RUN_TIMEOUT_MS,
-  runButton,
-  waitUntilRunnable,
-} from "./check-run-page";
+import { CHECK_RUN_TIMEOUT_MS, runButton, waitUntilRunnable } from "./check-run-page";
 import { REPO_COURSE_ROOT, type RepoLesson, repoCourses, repoLessons } from "./course";
 import {
   createConfirmedUser,
@@ -98,8 +90,6 @@ interface ShotLesson {
   lessonId: string;
   quiz: QuizFile;
   required: number;
-  /** The rail row's visible name: the lesson's number and title. */
-  railName: string;
 }
 
 async function shotLesson(courseId: string, lessonId: string): Promise<ShotLesson> {
@@ -115,7 +105,6 @@ async function shotLesson(courseId: string, lessonId: string): Promise<ShotLesso
     lessonId,
     quiz,
     required: requiredCorrect(check.passScore, quiz.questions.length),
-    railName: `${found.node.number}. ${found.node.lesson.title}`,
   };
 }
 
@@ -182,20 +171,6 @@ async function answerToResult(
   await expect(resultGroup(page, lesson, correctCount)).toBeFocused();
 }
 
-/**
- * The lesson's row in the step rail, named with the status `statusLabel` the row announces. Hidden
- * elements count, because below the rail's breakpoint the rail is in the DOM but not displayed.
- */
-function railRow(page: Page, lesson: ShotLesson, statusLabel: string): Locator {
-  return page
-    .getByRole("navigation", { name: moduleNavigationLabel, includeHidden: true })
-    .getByRole("link", {
-      name: `${lesson.railName}${railLessonStatusText(statusLabel)}`,
-      exact: true,
-      includeHidden: true,
-    });
-}
-
 for (const width of WIDTHS) {
   test(`step-shots ${width}: writes the quiz step states and the last step, the failed state in dark too`, async ({
     browser,
@@ -222,11 +197,6 @@ for (const width of WIDTHS) {
       const correctCount = intro.quiz.questions.length - FAILED_WRONG_INDEXES.length;
       await answerToResult(page, intro, pickWrongAt(...FAILED_WRONG_INDEXES), correctCount);
       await expect(restartButton(page)).toBeVisible();
-      // The shot proves the row in progress only once the background refresh that follows the result
-      // has drawn it (#608).
-      await expect(railRow(page, intro, lessonInProgressLabel)).toBeAttached({
-        timeout: ACTION_TIMEOUT_MS,
-      });
       await write(page, "failed");
 
       // Buttons drop their fill transition under reduced motion, so the dark shot cannot catch a fill
@@ -239,9 +209,6 @@ for (const width of WIDTHS) {
     await run(async (page) => {
       await openOrdinaryQuiz(page, intro);
       await answerToResult(page, intro, pickWrongAt(0), intro.quiz.questions.length - 1);
-      await expect(railRow(page, intro, lessonInProgressLabel)).toBeAttached({
-        timeout: ACTION_TIMEOUT_MS,
-      });
       await write(page, "review");
     });
 
@@ -366,9 +333,6 @@ for (const width of QUIZ_WIDTHS) {
           await checked.click();
         }
         await expect(resultGroup(page, intro, questions.length - 2)).toBeFocused();
-        await expect(railRow(page, intro, lessonInProgressLabel)).toBeAttached({
-          timeout: ACTION_TIMEOUT_MS,
-        });
         await write(page, "ordinary-failed");
 
         await holdPressedAction(

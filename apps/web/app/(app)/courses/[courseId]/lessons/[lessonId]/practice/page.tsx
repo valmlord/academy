@@ -11,19 +11,22 @@ import {
   LESSON_PANEL_IDS,
   practiceTabOf,
 } from "@/components/lesson/lesson-panels";
-import { LessonText } from "@/components/lesson/lesson-text";
+import {
+  LessonText,
+  readLessonTextOrNull,
+  TheoryDialogText,
+} from "@/components/lesson/lesson-text";
 import { PracticeTabs } from "@/components/lesson/practice-tabs";
-import { ModuleLessons } from "@/components/lesson-steps/module-lessons";
 import { PracticeHeading } from "@/components/lesson-steps/practice-heading";
-import { StepFrame, StepRail } from "@/components/lesson-steps/step-frame";
+import { StepFrame } from "@/components/lesson-steps/step-frame";
 import { STEP_TITLE_ID } from "@/components/lesson-steps/step-header";
+import { RailControls, TheoryRow } from "@/components/lesson-steps/step-rail";
 import { WorkspaceGrid } from "@/components/workspace/workspace-grid";
 import type { HistoryResult } from "@/lib/check-run/reads";
 import { courseErrorTitle, lessonRegionHeading, stepTitle } from "@/lib/copy";
 import { type OlderLinkQuery, readOlderLinkQuery } from "@/lib/lesson-steps/bare-target";
 import { loadStepPage, type StepPageData } from "@/lib/lesson-steps/load";
 import { nextStepTarget } from "@/lib/lesson-steps/next-step";
-import { toStepRailView } from "@/lib/lesson-steps/rail-view";
 import { catalogPath, lessonStepPath } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
 import {
@@ -152,38 +155,35 @@ export default async function PracticePage({
       </StepFrame>
     );
   }
-  const { tree, lesson, progress, checkState } = load.page;
+  const { tree, found, lesson, rail, checkState } = load.page;
   const state = checkState?.kind === "state" ? checkState.state : null;
   // progress.md A72-9: read on the server right after the check state, and only after it answered a
   // state, so an unreadable check state reads no history (AC64).
   const initialHistory = state === null ? null : await readLessonAttemptHistory(tree.id, lesson.id);
   const next = nextStepTarget(tree, lesson.id, "practice");
-  const rail = toStepRailView({
-    tree,
-    lessonId: lesson.id,
-    step: "practice",
-    progress,
-    checkState: state,
-  });
+  const controls = (
+    <RailControls
+      next={next}
+      step="practice"
+      progress={rail.progress}
+      isLessonPassed={rail.isLessonPassed}
+    >
+      <TheoryRow />
+    </RailControls>
+  );
+  const theory = {
+    lessonTitle: lesson.title,
+    pageHref: lessonStepPath(tree.id, lesson.id, "theory"),
+    text: <TheoryDialogText markdown={await readLessonTextOrNull(found.node.dir, "theory")} />,
+  };
   return (
     <StepFrame
       width="full"
       isMainRegion={false}
-      rail={
-        <StepRail
-          width="full"
-          next={next}
-          nextVariant="outline"
-          moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}
-        />
-      }
+      rail={{ courseId: tree.id, view: rail, controls, theory }}
     >
       <title>{stepTitle("practice", lesson.title)}</title>
-      <PracticeHeading
-        lessonTitle={lesson.title}
-        next={next}
-        moduleLessons={<ModuleLessons rail={rail} />}
-      />
+      <PracticeHeading lessonTitle={lesson.title} controls={controls} />
       <PracticeSurface page={load.page} query={query} initialHistory={initialHistory} />
     </StepFrame>
   );

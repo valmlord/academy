@@ -1,7 +1,6 @@
 import type { QuizFile } from "@academy/lesson-schema/schema";
 import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
 import {
-  breadcrumbLabel,
   checksTabLabel,
   lessonTabsLabel,
   notFoundTitle,
@@ -457,7 +456,8 @@ for (const lesson of visibleLessons) {
     test.setTimeout(TEST_TIMEOUT_MS);
     const capture = await startCapture(page, baseURL);
 
-    await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "theory"));
+    const theoryPath = lessonStepPath(catalogForTests.id, lesson.id, "theory");
+    await page.goto(theoryPath);
     await expect(page.getByRole("heading", { level: 1, name: lesson.title })).toBeVisible();
     await capture.settle(page);
 
@@ -481,10 +481,13 @@ for (const lesson of visibleLessons) {
     }
 
     const controls = theoryFragments.get(lesson.id) ?? [];
-    const bodies = [...capture.bodies.values()].map((entry) => entry.body);
+    // Only the theory step's own bodies: the quiz page's payload holds the text too, for its theory dialog.
+    const theoryBodies = [...capture.bodies.values()]
+      .filter((entry) => new URL(entry.url).pathname === theoryPath)
+      .map((entry) => entry.body);
     expect(
-      controls.some((fragment) => bodies.some((body) => body.includes(fragment))),
-      "positive control: a fragment of theory.md is in a captured body",
+      controls.some((fragment) => theoryBodies.some((body) => body.includes(fragment))),
+      "positive control: a fragment of theory.md is in a captured body of the theory step",
     ).toBe(true);
     expectNoLeak(capture);
   });
@@ -629,14 +632,14 @@ test("a client navigation's RSC payloads serve no grader fragment", async ({ pag
   await dialogLessonLink(dialog, catalogForTests.id, first.id).click();
   await expect(page.getByRole("heading", { level: 1, name: first.title })).toBeVisible();
   await capture.settle(page);
-  const catalogCrumb = page
-    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
-    .getByRole("link", { name: catalogForTests.title, exact: true });
+  const moduleLink = page
+    .getByRole("main")
+    .getByRole("link", { name: found.module.module.title, exact: true });
   await waitForHydration(
-    catalogCrumb,
-    "the breadcrumb's catalog link is hydrated: an earlier click loads the catalog as a document and reads no RSC payload",
+    moduleLink,
+    "the module title's link is hydrated: an earlier click loads the catalog as a document and reads no RSC payload",
   );
-  await catalogCrumb.click();
+  await moduleLink.click();
   await expect(page.getByRole("heading", { level: 1, name: catalogForTests.title })).toBeVisible();
   await capture.settle(page);
 

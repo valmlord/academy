@@ -1,18 +1,24 @@
-import { render, screen, within } from "@testing-library/react";
+import { rmSync } from "node:fs";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import {
-  breadcrumbLabel,
   checksHeading,
   checksTabLabel,
   courseErrorTitle,
   lessonTabsLabel,
+  lessonTextErrorTitle,
+  moduleNavigationLabel,
+  quizRetryLabel,
+  railProgressLabel,
   runChecksLabel,
+  stepLinkLabels,
   stepNextLabel,
   stepTitle,
   taskTabLabel,
+  theoryRowNote,
 } from "@/lib/copy";
 import { findLesson } from "@/lib/course/view";
 import type { CheckView } from "@/lib/progress/check-state";
@@ -31,6 +37,7 @@ import { FakeMatchMedia, RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import type { AttemptSpec } from "@/test/progress-facts";
 import { ordinaryQuizOf } from "@/test/quiz-step-page";
+import { railTexts } from "@/test/rail-texts";
 import CatalogPage from "../(frame)/courses/[courseId]/page";
 import AppLayout from "../layout";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
@@ -134,6 +141,13 @@ beforeEach(() => {
 afterEach(() => {
   fixture.remove();
 });
+
+function quizProps(): PageProps<"/courses/[courseId]/lessons/[lessonId]/quiz"> {
+  return {
+    params: Promise.resolve({ courseId: FIXTURE_COURSE_ID, lessonId: SECOND_LESSON_ID }),
+    searchParams: Promise.resolve({}),
+  };
+}
 
 function catalogProps(courseId: string): PageProps<"/courses/[courseId]"> {
   return { params: Promise.resolve({ courseId }), searchParams: Promise.resolve({}) };
@@ -342,48 +356,40 @@ describe("the bare lesson URL", () => {
   });
 });
 
-describe("the theory step's breadcrumb", () => {
-  // The "/" must wrap with the crumb it leads (#474), which jsdom cannot lay out; what it can pin is the
-  // structure that makes it so. The li count goes first: on the old markup, with a separator li between the
-  // items, it is the assertion that fails.
-  it('keeps three list items and opens the second and third with a hidden "/" beside the crumb, not inside it', async () => {
-    render(await TheoryPage(theoryProps(FIXTURE_COURSE_ID)));
+describe("the quiz step's rail", () => {
+  it("draws the rail's controls in one order, in the header and in the rail", async () => {
+    render(await QuizPage(quizProps()));
 
-    const nav = screen.getByRole("navigation", { name: breadcrumbLabel });
-    const crumbs = within(nav);
-    expect(nav.querySelectorAll("li")).toHaveLength(3);
-    expect(nav.querySelectorAll("li[aria-hidden]")).toHaveLength(0);
-    const items = crumbs.getAllByRole("listitem");
-    expect(items).toHaveLength(3);
-    const links = crumbs.getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual([
-      "Fixture course",
-      "Basics",
-      "First lesson",
-    ]);
-    expect(nav.querySelector("[aria-current]")).toBeNull();
-    expect(items[0]?.querySelector('[aria-hidden="true"]')).toBeNull();
-    for (const [index, text] of [
-      [1, "/Basics"],
-      [2, "/First lesson"],
-    ] as const) {
-      const separator = items[index]?.firstElementChild;
-      expect(separator?.getAttribute("aria-hidden")).toBe("true");
-      expect(separator?.textContent).toBe("/");
-      expect(links[index]?.contains(separator ?? null)).toBe(false);
-      expect(items[index]?.textContent).toBe(text);
-    }
+    const inOrder = [
+      stepNextLabel,
+      `${moduleNavigationLabel} ${stepLinkLabels.quiz}`,
+      `${railProgressLabel} 0 / 1`,
+      quizRetryLabel,
+      `${stepLinkLabels.theory} ${theoryRowNote}`,
+    ].join("");
+    expect(railTexts()).toEqual({ header: inOrder, rail: inOrder });
+  });
+
+  it("works without theory.md, and only the theory dialog shows the error", async () => {
+    rmSync(fixture.path(`${FIXTURE_COURSE_ID}/00-basics/02-second/theory.md`));
+
+    render(await QuizPage(quizProps()));
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      stepTitle("quiz", "Second lesson"),
+    );
+    const [theoryRow] = screen.getAllByRole("button", { name: new RegExp(theoryRowNote) });
+    if (theoryRow === undefined) throw new Error("no theory row on the quiz step");
+    fireEvent.click(theoryRow);
+    expect(
+      within(screen.getByRole("dialog")).getByRole("heading", { name: lessonTextErrorTitle }),
+    ).toBeInTheDocument();
   });
 });
 
 describe("the quiz step's Далее", () => {
   it("is the enabled filled link to the practice in every copy with the quiz untouched", async () => {
-    render(
-      await QuizPage({
-        params: Promise.resolve({ courseId: FIXTURE_COURSE_ID, lessonId: SECOND_LESSON_ID }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
+    render(await QuizPage(quizProps()));
 
     const links = screen.getAllByRole("link", { name: stepNextLabel });
     // The step header's copy and the rail's; the step end shows none before a result.

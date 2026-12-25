@@ -44,7 +44,7 @@ describe("the step change mark", () => {
     expect(takeStepChangeMark(`${LESSON}/quiz`)).toBe(false);
   });
 
-  it("is kept across the redirect leg of a lesson crumb and taken on the step it reaches", () => {
+  it("is kept across the redirect leg of a link to the lesson's bare URL and taken on the step it reaches", () => {
     start(`${LESSON}/practice`, LESSON, "push");
     start(LESSON, `${LESSON}/practice`, "replace");
 

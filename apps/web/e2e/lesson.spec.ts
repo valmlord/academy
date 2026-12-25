@@ -434,24 +434,19 @@ test("E-nv5-tab: Back and Forward within a practice step keep the tab shown and 
   );
 });
 
-// The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a list named
-// tableOfContentsHeading inside the rail's nav, below it as a nav of its own at the top of the text, `xl:hidden`.
-// Each width reads the copy it shows, so both links are clicked.
-const TOC_CASES: { width: number; tableOfContents: (page: Page) => Locator }[] = [
-  {
-    width: 1280,
-    tableOfContents: (page) =>
-      page
-        .getByRole("navigation", { name: moduleNavigationLabel })
-        .getByRole("list", { name: tableOfContentsHeading }),
-  },
-  {
-    width: 1024,
-    tableOfContents: (page) => page.getByRole("navigation", { name: tableOfContentsHeading }),
-  },
-];
+// The rail's closed row, opened first. The list has no name of its own; the row names it in `aria-controls`.
+async function openContents(page: Page): Promise<Locator> {
+  const row = page.getByRole("button", { name: tableOfContentsHeading });
+  await waitForHydration(row, "hydrated before the contents row's press");
+  await expect(row).toHaveAttribute("aria-expanded", "false");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(row).toBeFocused();
+  return page.locator(`[id="${await row.getAttribute("aria-controls")}"]`);
+}
 
-for (const { width, tableOfContents } of TOC_CASES) {
+// Each width draws its own copy of the row: in the rail from 80rem, in the step header below it.
+for (const width of [1280, 1024]) {
   test(`the table of contents and the copy button keep the theory URL at ${width} (AC18)`, async ({
     page,
   }) => {
@@ -461,7 +456,7 @@ for (const { width, tableOfContents } of TOC_CASES) {
 
     await page.setViewportSize({ width, height: 800 });
     await page.goto(path);
-    const tocLink = tableOfContents(page).getByRole("link", {
+    const tocLink = (await openContents(page)).getByRole("link", {
       name: firstSection.text,
       exact: true,
     });
@@ -1118,7 +1113,7 @@ test("E-layout cascade: the unlayered layout rules beat utilities, the hidden pa
       "@layer utilities { .e2e-probe-display { display: flex } .e2e-probe-visible { visibility: visible } }",
   });
   const probes = await page.evaluate(() => {
-    const handle = document.querySelector('[role="separator"]');
+    const handle = document.querySelector('[role="separator"][aria-valuenow]');
     handle?.classList.add("e2e-probe-display");
     const span = document.createElement("span");
     span.className = "e2e-probe-visible";
@@ -1252,12 +1247,12 @@ for (const { name, splitter, presets, growKey, min, max, grow, share } of SPLIT_
       Math.abs((await splitValue(handle)) - start),
       "a 4 px press is a drag, which moves by less than one percent",
     ).toBeLessThanOrEqual(1);
-    await startOver("the 100 px drag");
+    await startOver("the 60 px drag");
     const shareBefore = share(await workspaceBoxes(page));
-    await pressHandle(handle, grow(100));
+    await pressHandle(handle, grow(60));
     const dragged = await splitValue(handle);
-    expect(dragged, "a 100 px drag grows the region").toBeGreaterThan(start);
-    expect(presets, `a 100 px drag gives no preset (${dragged})`).not.toContain(dragged);
+    expect(dragged, "a 60 px drag grows the region").toBeGreaterThan(start);
+    expect(presets, `a 60 px drag gives no preset (${dragged})`).not.toContain(dragged);
     expect(share(await workspaceBoxes(page)), "the region grew").toBeGreaterThan(shareBefore);
     await pressHandle(handle);
     expect(await splitValue(handle), "a click after a drag").toBe(start);

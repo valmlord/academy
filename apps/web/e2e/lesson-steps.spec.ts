@@ -2,17 +2,14 @@ import { type QuizFile, requiredCorrect } from "@academy/lesson-schema/schema";
 import { type APIResponse, expect, type Locator, type Page, test } from "@playwright/test";
 import {
   accountTitle,
-  breadcrumbLabel,
   environmentCreatingStatus,
   environmentRegionHeading,
   environmentStartingStatus,
-  moduleLessonsHeading,
   moduleNavigationLabel,
   openCourseLabel,
   quizPassedResultLine,
   restartEnvironmentLabel,
   signOutLabel,
-  stepLinkLabels,
   stepNextLabel,
   stepTitle,
 } from "../lib/copy";
@@ -32,6 +29,12 @@ import {
   useOwnBucket,
   waitForHydration,
 } from "./fixtures";
+import {
+  dialogLessonLink,
+  dialogStepLink,
+  openRailModuleDialog,
+  railModuleRow,
+} from "./module-dialog";
 import {
   answerQuiz,
   checkButton,
@@ -55,8 +58,9 @@ import {
 } from "./terminal-page";
 
 // The lesson as steps (#531, design/flows/frame-and-steps.md): the bare URL's redirect, the step walk and its focus,
-// the environment on the practice step only, what a quiz keeps and the module's lessons Sheet. Each test signs up a fresh user, because the steps it walks send quizzes and start workspaces, so it runs
-// only on a disposable stack. The default viewport is 1280 wide, where the rail shows.
+// the environment on the practice step only, what a quiz keeps and the module dialog. Each test
+// signs up a fresh user, because the steps it walks send quizzes and start workspaces, so it runs only on a disposable
+// stack. The default viewport is 1280 wide, where the rail shows.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -371,17 +375,14 @@ test("S-walk: the course's last step reads Открыть курс, and the cour
   await expect(courseHeading).not.toBeFocused();
 });
 
-test("S-focus: the lesson crumb reopens theory with the h1 focused; Back from the quiz leaves focus on body", async ({
+test("S-focus: the lesson's title in the module dialog reopens theory with the h1 focused; Back from the quiz leaves focus on body", async ({
   page,
 }) => {
   await signUpFresh(page);
-  await page.goto(stepPath("theory"));
-  const lessonCrumb = page
-    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
-    .getByRole("link", { name: lesson.view.title, exact: true });
-  await waitForHydration(lessonCrumb, "theory hydrated before the crumb");
+  await page.goto(stepPath("quiz"));
 
-  await lessonCrumb.click();
+  // Nothing is answered, so the bare URL leads to theory.
+  await dialogLessonLink(await openRailModuleDialog(page), courseId, LESSON_ID).click();
 
   await expect(stepHeading(page, "theory", lesson.view.title)).toBeFocused();
   expect(new URL(page.url()).pathname).toBe(stepPath("theory"));
@@ -395,26 +396,25 @@ test("S-focus: the lesson crumb reopens theory with the h1 focused; Back from th
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
 
-test("S-same-step: the rail's current step link focuses the h1 and commits no other URL", async ({
+test("S-same-step: the module dialog's dot of the quiz shown closes the dialog, focuses the h1 and commits no other URL", async ({
   page,
 }) => {
   await signUpFresh(page);
-  await page.goto(stepPath("theory"));
-  const current = rail(page).getByRole("link", { name: stepLinkLabels.theory, exact: true });
-  await expect(current).toHaveAttribute("aria-current", "page");
-  await waitForHydration(current, "theory hydrated before the step link");
+  await page.goto(stepPath("quiz"));
+  const dialog = await openRailModuleDialog(page);
   const committed: string[] = [];
   page.on("framenavigated", (frame) => {
     if (frame === page.mainFrame()) committed.push(new URL(frame.url()).pathname);
   });
 
-  await current.click();
+  await dialogStepLink(dialog, courseId, LESSON_ID, "quiz").click();
 
-  await expect(stepHeading(page, "theory", lesson.view.title)).toBeFocused();
+  await expect(dialog).toBeHidden();
+  await expect(stepHeading(page, "quiz", lesson.view.title)).toBeFocused();
   await afterRendering(page);
-  expect(new URL(page.url()).pathname).toBe(stepPath("theory"));
+  expect(new URL(page.url()).pathname).toBe(stepPath("quiz"));
   expect(
-    committed.filter((pathname) => pathname !== stepPath("theory")),
+    committed.filter((pathname) => pathname !== stepPath("quiz")),
     "no interim commit",
   ).toEqual([]);
 });
@@ -442,7 +442,7 @@ test("S-env: no environment on theory and quiz; the first practice entry with th
   await expectCreatedFromOpen(page);
 });
 
-test("S-rail-practice: the rail's link of the lesson on a running practice step lands on practice, h1 focused, and a restart completes", async ({
+test("S-rail-practice: the lesson's title in the module dialog of a running practice step lands on practice, h1 focused, and a restart completes", async ({
   page,
 }) => {
   const { user } = await signUpFresh(page);
@@ -450,15 +450,13 @@ test("S-rail-practice: the rail's link of the lesson on a running practice step 
   trackAttaches(page);
   await page.goto(stepPath("practice"));
   await waitForShell(page);
-  // The rail names the lesson by its bare URL, as the breadcrumb does on the steps that have one.
-  const lessonLink = rail(page).locator(`a[href="${lessonPath(courseId, LESSON_ID)}"]`);
-  await waitForHydration(lessonLink, "practice hydrated before the lesson link");
+  const dialog = await openRailModuleDialog(page);
   const committed: string[] = [];
   page.on("framenavigated", (frame) => {
     if (frame === page.mainFrame()) committed.push(new URL(frame.url()).pathname);
   });
 
-  await lessonLink.click();
+  await dialogLessonLink(dialog, courseId, LESSON_ID).click();
 
   // The bare URL commits first with an empty page, then the redirect commits practice again.
   await expect
@@ -480,15 +478,17 @@ test("S-draft: a checked question and a choice not checked yet survive a step ch
   page,
 }) => {
   const { user, address } = await signUpFresh(page);
-  await page.goto(stepPath("quiz"));
+  await page.goto(stepPath("theory"));
+  await waitForHydration(railNext(page), "theory hydrated before Далее");
+  await railNext(page).click();
   await waitForHydration(checkButton(page), "quiz hydrated before the answers");
   await (await checkQuestion(page, quiz, 0, rightPick)).click();
   await expect(ordinaryHeading(page, quiz, 1)).toBeFocused();
   await chooseOptions(page, secondQuestion, rightPick(secondQuestion, 1));
 
-  await rail(page).getByRole("link", { name: stepLinkLabels.theory, exact: true }).click();
+  await page.goBack();
   await expect(stepHeading(page, "theory", lesson.view.title)).toBeVisible();
-  await rail(page).getByRole("link", { name: stepLinkLabels.quiz, exact: true }).click();
+  await railNext(page).click();
 
   // Question 2 shows only because question 1 is checked on the server.
   const expectKept = async (when: string): Promise<void> => {
@@ -538,30 +538,27 @@ test("S-back-stale: Back from practice after a pass shows the quiz review", asyn
   await expect(page.getByRole("group", { name: PASSED_LINE, exact: true })).toBeVisible();
 });
 
-test("S-sheet: at 375 Уроки модуля opens the Sheet on its first link, F6 stays in it, and a link arrives on the new h1", async ({
+test("S-sheet: at 375 the module row opens the module dialog on this lesson, F6 stays in it, and a link arrives on the new h1", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await signUpFresh(page);
   await page.goto(stepPath("theory"));
-  const button = page.getByRole("button", { name: moduleLessonsHeading, exact: true });
-  const sheet = page.getByRole("dialog", { name: moduleLessonsHeading });
-  await waitForHydration(button, "theory hydrated before the Sheet");
 
-  await button.click();
-  await expect(sheet.getByRole("link").first()).toBeFocused();
+  const dialog = await openRailModuleDialog(page);
+  await expect(dialogLessonLink(dialog, courseId, LESSON_ID)).toBeFocused();
   await page.keyboard.press("F6");
   expect(
     await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null),
-    "F6 leaves focus in the open Sheet",
+    "F6 leaves focus in the open dialog",
   ).toBe(true);
   await page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
-  await expect(button).toBeFocused();
+  await expect(dialog).toBeHidden();
+  await expect(railModuleRow(page)).toBeFocused();
 
-  await button.click();
-  await sheet.getByRole("link", { name: stepLinkLabels.quiz, exact: true }).click();
+  await openRailModuleDialog(page);
+  await dialogStepLink(dialog, courseId, LESSON_ID, "quiz").click();
 
-  await expect(sheet).toBeHidden();
+  await expect(dialog).toBeHidden();
   await expect(stepHeading(page, "quiz", lesson.view.title)).toBeFocused();
 });

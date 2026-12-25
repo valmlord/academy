@@ -12,8 +12,8 @@ import {
   refreshRetriedPage,
   releaseRetryAnswer,
 } from "@/test/retried-page";
-import { BOTTOM_TASK_PANEL_ID, LESSON_PANEL_IDS } from "./lesson-panels";
-import { LessonText } from "./lesson-text";
+import { BOTTOM_TASK_PANEL_ID, LESSON_PANEL_IDS, THEORY_TEXT_ID } from "./lesson-panels";
+import { LessonText, TheoryDialogText } from "./lesson-text";
 
 vi.mock(
   "@/lib/course/server",
@@ -109,5 +109,39 @@ describe("the task text error", () => {
     const ids = Array.from(document.querySelectorAll("[id]"), (element) => element.id);
     expect(ids).toEqual(expect.arrayContaining(panelIds.map((id) => `${id}-text-error-title`)));
     expect(new Set(ids).size, "distinct ids").toBe(ids.length);
+  });
+});
+
+describe("the theory dialog's text error", () => {
+  // The wrappers stand for TheoryDialog: the dialog, its link and the text's focusable container.
+  async function retryAfterMovingToTheLink(answer: ReactElement): Promise<void> {
+    render(
+      <div role="dialog">
+        <a href="#inside">inside</a>
+        <div id={THEORY_TEXT_ID} tabIndex={0}>
+          <RetriedPage initial={<TheoryDialogText markdown={null} />} />
+        </div>
+      </div>,
+    );
+    queueRetryAnswer(answer);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: retryLabel }));
+    });
+    screen.getByRole("link", { name: "inside" }).focus();
+    await releaseRetryAnswer();
+  }
+
+  it("focuses the text when the retry loads after focus moved elsewhere in the dialog", async () => {
+    await retryAfterMovingToTheLink(<TheoryDialogText markdown="The text." />);
+
+    expect(document.activeElement).toBe(document.getElementById(THEORY_TEXT_ID));
+  });
+
+  it("focuses the error heading when the retry fails again after focus moved elsewhere in the dialog", async () => {
+    await retryAfterMovingToTheLink(<TheoryDialogText markdown={null} />);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 2, name: lessonTextErrorTitle }),
+    );
   });
 });

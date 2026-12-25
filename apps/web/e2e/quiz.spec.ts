@@ -5,13 +5,12 @@ import { type Browser, expect, type Locator, type Page, test } from "@playwright
 import { and, eq } from "drizzle-orm";
 import {
   environmentRegionHeading,
-  lessonInProgressLabel,
-  lessonNotStartedLabel,
-  lessonPassedLabel,
+  lessonPassedMark,
   moduleNavigationLabel,
   quizNavItemLabel,
   quizNavigatorTitle,
   quizNextLabel,
+  quizPassedMark,
   quizPassedResultLine,
   quizPreviousLabel,
   quizQuestionHeading,
@@ -19,7 +18,7 @@ import {
   quizReviewSwitchLabel,
   quizReviewWrongLabel,
   quizScoreLine,
-  railLessonStatusText,
+  stepLinkLabels,
   stepNextLabel,
   taskBlockLabel,
 } from "../lib/copy";
@@ -40,6 +39,7 @@ import {
   withDatabase,
 } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, fragmentsOf } from "./leak-fragments";
+import { dialogStepLink, openRailModuleDialog, railModuleRow } from "./module-dialog";
 import {
   answerQuiz,
   checkButton,
@@ -71,8 +71,6 @@ interface QuizLesson {
   quiz: QuizFile;
   check: QuizCheck;
   required: number;
-  /** The rail row's visible name: the lesson's number and title. */
-  railName: string;
 }
 
 async function quizLesson(): Promise<QuizLesson> {
@@ -88,7 +86,6 @@ async function quizLesson(): Promise<QuizLesson> {
     quiz,
     check,
     required: requiredCorrect(check.passScore, quiz.questions.length),
-    railName: `${found.node.number}. ${found.node.lesson.title}`,
   };
 }
 
@@ -140,11 +137,36 @@ function footerButton(page: Page, name: string): Locator {
   return page.locator(".quiz-footer").getByRole("button", { name });
 }
 
-/** The lesson's row in the step rail, named with the status `statusLabel` the row announces. */
-function railLesson(page: Page, statusLabel: string): Locator {
-  return page.getByRole("navigation", { name: moduleNavigationLabel }).getByRole("link", {
-    name: `${lesson.railName}${railLessonStatusText(statusLabel)}`,
-    exact: true,
+interface ModuleProgress {
+  passed: number;
+  total: number;
+}
+
+/** The "N / M" of the rail. */
+function railProgress(page: Page, { passed, total }: ModuleProgress): Locator {
+  return page
+    .getByRole("navigation", { name: moduleNavigationLabel })
+    .getByText(`${passed} / ${total}`, { exact: true });
+}
+
+async function readRailProgress(page: Page): Promise<ModuleProgress> {
+  const text = await page
+    .getByRole("navigation", { name: moduleNavigationLabel })
+    .getByText(/^\d+ \/ \d+$/)
+    .innerText();
+  const [passed, total] = text.split(" / ").map(Number);
+  if (passed === undefined || total === undefined) throw new Error(`the rail reads "${text}"`);
+  return { passed, total };
+}
+
+/** The rail after the lesson completed. It follows a background refresh, hence the action budget (#608). */
+async function expectLessonCompletedInRail(page: Page, before: ModuleProgress): Promise<void> {
+  await expect(railModuleRow(page)).toHaveAccessibleName(
+    `${moduleNavigationLabel} ${stepLinkLabels.quiz}${lessonPassedMark}`,
+    { timeout: ACTION_TIMEOUT_MS },
+  );
+  await expect(railProgress(page, { ...before, passed: before.passed + 1 })).toBeVisible({
+    timeout: ACTION_TIMEOUT_MS,
   });
 }
 
@@ -161,12 +183,11 @@ function resultGroup(page: Page, correctCount: number): Locator {
   });
 }
 
-test("PQ-pass: one wrong answer still passes, with a verdict on every question, the review after the last and the lesson in progress in the rail", async ({
+test("PQ-pass: one wrong answer still passes, with a verdict on every question, the review after the last and the quiz passed in the module dialog", async ({
   page,
 }) => {
   await signUp(page);
   await openQuestion(page);
-  await expect(railLesson(page, lessonNotStartedLabel)).toBeVisible();
 
   // The second click of a double click, sent once the verdict stands, must not skip it.
   const verdict = await checkQuestion(page, lesson.quiz, 0, wrongPick);
@@ -184,16 +205,20 @@ test("PQ-pass: one wrong answer still passes, with a verdict on every question, 
       .getByRole("group", { name: quizReviewSwitchLabel })
       .getByRole("radio", { name: quizReviewWrongLabel(1) }),
   ).toHaveAttribute("aria-checked", "true");
-  // The row commits with the background refresh that follows the last check: one page render that can
-  // queue behind a server action already running, so it gets the action budget (#608).
-  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
   // The wrong answer's explanation comes with the pass: the positive control of PQ-reload's scan.
   expect(explanationsOf([0]).scan(await page.content()).size).toBeGreaterThan(0);
+  // The dot commits with the background refresh that follows the last check: one page render that can
+  // queue behind a server action already running, so it gets the action budget (#608).
+  const dialog = await openRailModuleDialog(page);
+  await expect(dialogStepLink(dialog, lesson.courseId, LESSON_ID, "quiz")).toHaveAccessibleName(
+    `${stepLinkLabels.quiz}${quizPassedMark}`,
+    { timeout: ACTION_TIMEOUT_MS },
+  );
 });
 
 const RESTART_WIDTHS = [375, 1440] as const;
 for (const width of RESTART_WIDTHS) {
-  const place = width === 375 ? "the step header" : "the rail";
+  const place = width === 375 ? "the rail's block in the step header" : "the rail";
   test(`PQ-restart-${width}: after a failed attempt "Пройти заново" in ${place} starts question 1, and the next attempt passes`, async ({
     browser,
   }) => {
@@ -251,9 +276,7 @@ test("PQ-reload: a reload in the middle shows the first unchecked question, keep
   await expect(resultGroup(page, TOTAL - 1)).toBeFocused();
 });
 
-test("PQ-unlimited: three failed attempts leave the quiz open and the lesson in progress", async ({
-  page,
-}) => {
+test("PQ-unlimited: three failed attempts leave the quiz open", async ({ page }) => {
   const user = await signUp(page);
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     await failQuizOnce(user.email, repoLesson);
@@ -262,7 +285,6 @@ test("PQ-unlimited: three failed attempts leave the quiz open and the lesson in 
   await page.goto(QUIZ_PATH);
 
   await expect(resultGroup(page, 0)).toBeVisible();
-  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible();
   await waitForHydration(restartButton(page), "restart row hydrated");
   await restartButton(page).click();
   await expect(ordinaryHeading(page, lesson.quiz, 0)).toBeFocused();
@@ -275,12 +297,12 @@ test("PQ-order: with the practice passed first, passing the quiz completes the l
   const user = await signUp(page);
   await storePassedRun(user.email, repoLesson);
   await openQuestion(page);
-  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible();
+  const before = await readRailProgress(page);
 
   await answerQuiz(page, lesson.quiz, rightPick);
 
   await expect(resultGroup(page, TOTAL)).toBeFocused();
-  await expect(railLesson(page, lessonPassedLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+  await expectLessonCompletedInRail(page, before);
 });
 
 test("PQ-healed: a quiz closed by the old limit opens, passes and completes the lesson", async ({
@@ -296,11 +318,12 @@ test("PQ-healed: a quiz closed by the old limit opens, passes and completes the 
 
   await page.goto(QUIZ_PATH);
   await waitForHydration(restartButton(page), "restart row hydrated");
+  const before = await readRailProgress(page);
   await restartButton(page).click();
   await answerQuiz(page, lesson.quiz, rightPick);
 
   await expect(resultGroup(page, TOTAL)).toBeFocused();
-  await expect(railLesson(page, lessonPassedLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+  await expectLessonCompletedInRail(page, before);
 });
 
 /** Leaves the quiz of LESSON_ID as the code before #782 did after its last allowed failure. */

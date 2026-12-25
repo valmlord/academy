@@ -1,7 +1,6 @@
 import { CircleXIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { FocusOnMount } from "@/components/focus-on-mount";
-import { sectionsOf } from "@/components/markdown/headings";
 import { LessonMarkdown } from "@/components/markdown/lesson-markdown";
 import { RetryButton } from "@/components/retry-button";
 import { Alert, AlertTitle } from "@/components/ui/alert";
@@ -10,8 +9,8 @@ import { LessonTextReadError } from "@/lib/course/errors";
 import { getLessonText } from "@/lib/course/server";
 import type { LessonTextKind } from "@/lib/course/text";
 import type { SourceView } from "@/lib/course/view";
+import { THEORY_TEXT_ID } from "./lesson-panels";
 import { Sources } from "./sources";
-import { TableOfContents } from "./toc";
 
 export interface LessonTextProps {
   /** The lesson directory relative to the course root; server-side only, never a client prop. */
@@ -99,12 +98,8 @@ export async function LessonText({ lessonDir, panelId }: LessonTextProps): Promi
   );
 }
 
-/** The theory step's text container: the focus target of its load error's retry. */
-export const THEORY_TEXT_ID = "theory-text";
-
-// The theory step's text (proto.css `.theory-text`): the table of contents at the top below the rail breakpoint,
-// where the rail does not show it, then the text and its sources. The container takes the retry's focus with its
-// ring drawn outside, as the prototype's `--focus-offset`.
+// The theory step's text (proto.css `.theory-text`): the text, then its sources, both as wide as the column. The
+// container takes the retry's focus with its ring drawn outside, as the prototype's `--focus-offset`.
 export function TheoryStepText({
   markdown,
   sources,
@@ -113,14 +108,35 @@ export function TheoryStepText({
   sources: SourceView[];
 }): ReactElement {
   return (
-    <div id={THEORY_TEXT_ID} tabIndex={-1} className="focus-visible:outline-offset-2">
+    <div
+      id={THEORY_TEXT_ID}
+      tabIndex={-1}
+      className="focus-visible:outline-offset-2 [&_.prose]:max-w-none"
+    >
       <FocusOnMount id={THEORY_TEXT_ID} />
-      <TableOfContents
-        sections={sectionsOf(markdown)}
-        className="mb-10 rounded-lg border border-border px-5 py-4 xl:hidden"
-      />
       <LessonMarkdown markdown={markdown} kind="theory" />
       <Sources sources={sources} />
     </div>
+  );
+}
+
+/** The text in the theory dialog of the quiz and practice steps; null shows its load error. */
+export function TheoryDialogText({ markdown }: { markdown: string | null }): ReactElement {
+  if (markdown === null) {
+    // The dialog itself is the block: a learner who moved to its link or its text during the retry is still waiting for
+    // this text, so the answer takes focus. The error's own Alert as the block would keep focus where they moved.
+    return (
+      <LessonTextError
+        kind="theory"
+        successTargetId={THEORY_TEXT_ID}
+        guardBlockSelector='[role="dialog"]'
+      />
+    );
+  }
+  return (
+    <>
+      <FocusOnMount id={THEORY_TEXT_ID} />
+      <LessonMarkdown markdown={markdown} kind="theory" isNested />
+    </>
   );
 }

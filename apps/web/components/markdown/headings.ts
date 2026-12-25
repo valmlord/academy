@@ -12,7 +12,9 @@ import type { LessonTextKind } from "@/lib/course/text";
 // dropped; any other depth 1 or 2 is h2, 3 is h3, 4-6 are h4; every h2 gets id "sec-<n>" and
 // tabIndex -1 as a focus target of the contents; task:   1 is h2, 2 is h3, 3-6 are h4 (#30 design
 // notes, D3); in the quiz step's "Задание" block a leading "# Задание: ..." is dropped too, because
-// the block's own h2 already says "Задание" (A525-17).
+// the block's own h2 already says "Задание" (A525-17). A nested text, the theory dialog's, stands under the
+// dialog's h2: every heading is one level lower, h4 at most, and none is a section, because no contents list
+// leads there.
 
 export interface Section {
   id: string;
@@ -36,12 +38,23 @@ const TASK_DEPTH: Record<Heading["depth"], Heading["depth"]> = {
   6: 4,
 };
 
+const NESTED_DEPTH: Record<Heading["depth"], Heading["depth"]> = {
+  1: 2,
+  2: 3,
+  3: 4,
+  4: 4,
+  5: 4,
+  6: 4,
+};
+
 export function remarkLessonHeadings({
   kind,
   isTitleDropped = kind === "theory",
+  isNested = false,
 }: {
   kind: LessonTextKind;
   isTitleDropped?: boolean;
+  isNested?: boolean;
 }): (tree: Root) => undefined {
   return (tree: Root): undefined => {
     const [first] = tree.children;
@@ -52,6 +65,10 @@ export function remarkLessonHeadings({
     let sectionCount = 0;
     visit(tree, "heading", (node: Heading) => {
       node.depth = depths[node.depth];
+      if (isNested) {
+        node.depth = NESTED_DEPTH[node.depth];
+        return;
+      }
       if (kind === "theory" && node.depth === 2) {
         sectionCount += 1;
         node.data = { ...node.data, hProperties: { id: `sec-${sectionCount}`, tabIndex: -1 } };

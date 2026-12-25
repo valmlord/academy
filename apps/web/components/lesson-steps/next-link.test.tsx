@@ -4,22 +4,21 @@ import { openCourseLabel, stepNextLabel } from "@/lib/copy";
 import { NextLink } from "./next-link";
 
 describe("NextLink", () => {
-  it("links the next step with the arrow after the word, in the variant asked for", () => {
+  it("links the next step with the arrow after the word, filled", () => {
     render(
       <NextLink
         target={{ kind: "step", lessonId: "l", step: "quiz", href: "/courses/c/lessons/l/quiz" }}
-        variant="outline"
       />,
     );
 
     const link = screen.getByRole("link", { name: stepNextLabel });
     expect(link).toHaveAttribute("href", "/courses/c/lessons/l/quiz");
-    expect(link).toHaveAttribute("data-variant", "outline");
+    expect(link).toHaveAttribute("data-variant", "default");
     expect(link.lastElementChild?.tagName.toLowerCase()).toBe("svg");
   });
 
   it("reads the open-course label with no arrow on the course's last step", () => {
-    render(<NextLink target={{ kind: "course", href: "/courses/c" }} variant="default" />);
+    render(<NextLink target={{ kind: "course", href: "/courses/c" }} />);
 
     const link = screen.getByRole("link", { name: openCourseLabel });
     expect(link).toHaveAttribute("href", "/courses/c");
@@ -36,7 +35,7 @@ describe("NextLink", () => {
     ["leaves a repeated click with Shift to the browser", { detail: 2, shiftKey: true }, true],
     ["leaves a repeated click with Alt to the browser", { detail: 2, altKey: true }, true],
   ])("%s", (_label, init, isFollowed) => {
-    render(<NextLink target={{ kind: "course", href: "#course" }} variant="default" />);
+    render(<NextLink target={{ kind: "course", href: "#course" }} />);
 
     expect(fireEvent.click(screen.getByRole("link"), init)).toBe(isFollowed);
   });
