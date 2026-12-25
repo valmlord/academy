@@ -94,6 +94,8 @@ export interface SignInFormProps {
   arrival: SignInArrival | null;
   /** The verify-email link's `?error=`, already reduced to the two drawn texts on the server. */
   linkError: SignInLinkError | null;
+  /** False on a deploy with sign-up off: the link would only lead back here (ADR-0008 as amended by #805). */
+  isSignUpOpen: boolean;
   fetchImpl?: typeof fetch;
   navigate?: (path: string) => void;
 }
@@ -103,6 +105,7 @@ export function SignInForm({
   signedOut,
   arrival,
   linkError,
+  isSignUpOpen,
   fetchImpl = (input, init) => fetch(input, init),
   navigate = (path) => window.location.assign(path),
 }: SignInFormProps): ReactElement {
@@ -267,9 +270,11 @@ export function SignInForm({
           <Link href={RESET_PASSWORD_PATH} className={inlineLinkClassName}>
             {forgotPasswordLabel}
           </Link>
-          <Link href={SIGN_UP_PATH} className={inlineLinkClassName}>
-            {signUpLabel}
-          </Link>
+          {isSignUpOpen ? (
+            <Link href={SIGN_UP_PATH} className={inlineLinkClassName}>
+              {signUpLabel}
+            </Link>
+          ) : null}
         </p>
       </CardContent>
     </Card>
